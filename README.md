@@ -60,7 +60,9 @@ its ZIP and `.sha256` file and run `sentry update <archive.zip>`.
 **Easiest on a new computer:** download `SentrySetup-<version>-<id>-windows-x64.exe` from the Release page and
 click through it. It installs WSL2, Ubuntu, the Linux tools, the Sentry runtime and the agents' tools, in English
 or Bulgarian, continues by itself after a restart, and comes with a full uninstaller. We recommend preparing WSL
-and Ubuntu by hand first; see chapter 2 of the [Bulgarian user guide](docs/guide/Sentry-ръководство.pdf).
+and Ubuntu by hand first; see chapter 2 of the user guide
+([English](docs/guide/Sentry-guide-windows-x64-en.pdf) ·
+[Български](docs/guide/Sentry-guide-windows-x64-bg.pdf)).
 
 **Or install the ZIP by hand.** Use the PowerShell download/install block on the stable Release page to obtain the
 Windows ZIP and its SHA256 sidecar from any working directory.
@@ -230,7 +232,9 @@ The original beta executable is not an approved credential downgrade target.
   including WSL2 and Ubuntu, continues after a restart, and has a full uninstaller that never removes an Ubuntu or
   WSL you installed yourself.
 - **Show more** opens the agent's whole current step in a dialog, with a Copy button.
-- A **Bulgarian user guide** with annotated screenshots: [docs/guide](docs/guide/Sentry-ръководство.pdf).
+- A **user guide** with annotated screenshots, in [English](docs/guide/Sentry-guide-windows-x64-en.pdf) and
+  [Bulgarian](docs/guide/Sentry-guide-windows-x64-bg.pdf), and a macOS setup guide (beta) in
+  [English](docs/guide/Sentry-guide-macos-arm64-en.pdf) and [Bulgarian](docs/guide/Sentry-guide-macos-arm64-bg.pdf).
 
 ### 2.0.4
 

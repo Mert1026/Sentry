@@ -1,7 +1,9 @@
 // Builds the user guide PDFs from their HTML sources with headless Chrome or Edge.
-//   node docs/guide/build.mjs          -> both PDFs
-//   node docs/guide/build.mjs en       -> docs/guide/Sentry-guide.pdf only
-//   node docs/guide/build.mjs bg       -> docs/guide/Sentry-ръководство.pdf only
+//   node docs/guide/build.mjs            -> every PDF
+//   node docs/guide/build.mjs en         -> docs/guide/Sentry-guide-windows-x64-en.pdf only
+//   node docs/guide/build.mjs bg         -> docs/guide/Sentry-guide-windows-x64-bg.pdf only
+//   node docs/guide/build.mjs macos-en   -> docs/guide/Sentry-guide-macos-arm64-en.pdf only
+//   node docs/guide/build.mjs macos-bg   -> docs/guide/Sentry-guide-macos-arm64-bg.pdf only
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
@@ -9,8 +11,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const guides = {
-  bg: { source: 'guide.bg.html', output: 'Sentry-ръководство.pdf' },
-  en: { source: 'guide.en.html', output: 'Sentry-guide.pdf' },
+  bg: { source: 'guide.bg.html', output: 'Sentry-guide-windows-x64-bg.pdf' },
+  en: { source: 'guide.en.html', output: 'Sentry-guide-windows-x64-en.pdf' },
+  'macos-bg': { source: 'macos.bg.html', output: 'Sentry-guide-macos-arm64-bg.pdf' },
+  'macos-en': { source: 'macos.en.html', output: 'Sentry-guide-macos-arm64-en.pdf' },
 };
 const wanted = process.argv.slice(2);
 const languages = wanted.length > 0 ? wanted : Object.keys(guides);
