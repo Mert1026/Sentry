@@ -57,15 +57,27 @@ its ZIP and `.sha256` file and run `sentry update <archive.zip>`.
 
 ## Install and start
 
-**Easiest on a new computer:** download `SentrySetup-<version>-<id>-windows-x64.exe` from the Release page and
-click through it. It installs WSL2, Ubuntu, the Linux tools, the Sentry runtime and the agents' tools, in English
-or Bulgarian, continues by itself after a restart, and comes with a full uninstaller. We recommend preparing WSL
-and Ubuntu by hand first; see chapter 2 of the user guide
-([English](docs/guide/Sentry-guide-windows-x64-en.pdf) ·
+The [Release page](https://github.com/Mert1026/Sentry/releases/latest) has one download per computer, each with a
+`.sha256` checksum:
+
+| Your computer                        | Download                                                      |
+| ------------------------------------ | ------------------------------------------------------------- |
+| Windows 11, Sentry not installed yet | `Sentry-<version>-windows-x64.zip` (setup wizard and guide)   |
+| Windows 11, Sentry already installed | `sentry-<version>-<id>-windows-x64.zip` (the update file)     |
+| Mac with Apple Silicon (beta)        | `Sentry-<version>-macos-arm64-beta.zip` (app and setup guide) |
+
+**Easiest on a new Windows computer:** unzip `Sentry-<version>-windows-x64.zip` and double-click the
+`SentrySetup-…-windows-x64.exe` inside. It installs WSL2, Ubuntu, the Linux tools, the Sentry runtime and the
+agents' tools, in English or Bulgarian, continues by itself after a restart, and comes with a full uninstaller. We
+recommend preparing WSL and Ubuntu by hand first; see chapter 2 of the user guide in the same download's `Guide`
+folder ([English](docs/guide/Sentry-guide-windows-x64-en.pdf) ·
 [Български](docs/guide/Sentry-guide-windows-x64-bg.pdf)).
 
-**Or install the ZIP by hand.** Use the PowerShell download/install block on the stable Release page to obtain the
-Windows ZIP and its SHA256 sidecar from any working directory.
+**On a Mac (beta):** unzip `Sentry-<version>-macos-arm64-beta.zip` and follow the setup guide in its `Guide` folder
+([English](docs/guide/Sentry-guide-macos-arm64-en.pdf) · [Български](docs/guide/Sentry-guide-macos-arm64-bg.pdf)).
+
+**Or install the Windows ZIP by hand.** Download the update file `sentry-<version>-<id>-windows-x64.zip` and its
+`.sha256` file from the Release page.
 [Verify the checksum and extract into a new directory](docs/setup/distribution.md),
 then run from the extracted archive:
 
@@ -86,11 +98,12 @@ More detail: [getting started](docs/getting-started.md) and the
 
 ## Updating from 2.0.4
 
-There is no automatic updater. Finish or cancel active runs, then download the release ZIP and its `.sha256` file
-from the [v2.0.5 Release page](https://github.com/Mert1026/Sentry/releases/tag/v2.0.5) into one folder and run
+There is no automatic updater. Finish or cancel active runs, then download the update file
+`sentry-2.0.5-0c6403a65b49-windows-x64.zip` and its `.sha256` file from the
+[v2.0.5 Release page](https://github.com/Mert1026/Sentry/releases/tag/v2.0.5) into one folder and run
 `sentry update <path-to-the-zip>`: it verifies the ZIP, backs up your data and sets up the new version. Your
 projects, runs, history and provider settings are kept (no database migration). Afterwards check `sentry version`
-shows 2.0.5. Updating from 2.0.1 or earlier: use the Release page's **Update an existing installation** block.
+shows 2.0.5. Updating from 2.0.3 or earlier: first reach 2.0.4 with the [v2.0.4 notes](docs/releases/v2.0.4.md).
 Full steps: [release notes](docs/releases/v2.0.5.md#updating-from-v204).
 
 ## Configuration

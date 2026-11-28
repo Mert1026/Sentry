@@ -268,10 +268,10 @@ No AppImage/AUR/native package is promised.
 
 ## Explicit release upgrade, repair and source-beta migration
 
-For a published upgrade, use that new Release page's **Update an existing
-installation** PowerShell section. It must provide the real version, exact ZIP,
-source SHA and SHA256, automatic download/verification and a separate extraction
-directory; commands must work from any working directory. Stop the current
+For a published upgrade, download that release's update file
+(`sentry-<version>-<id>-windows-x64.zip`) and its `.sha256` file and run
+`sentry update <path-to-the-zip>`, as that version's release notes describe. It
+verifies the ZIP, extracts it into a separate directory and runs its setup. Stop the current
 installation and back up its actual data/profile first as described below.
 Run the new archive's setup/tools, open a new terminal, then verify `sentry version`,
 Environment's matching runtime, existing projects/history/provider settings and
