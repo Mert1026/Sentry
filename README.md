@@ -29,19 +29,19 @@ What changed: [What's new](#whats-new).
 
 ## Features
 
-| Area                 | What it does                                                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Independent agents   | OpenCode, DeepSeek and GLM (through Claude Code) by default; ChatGPT and Claude are opt-in. Each agent works alone on the same snapshot. |
-| Run modes            | Full QA for the whole project, or Targeted QA for chosen paths.                                                                          |
-| Evidence             | Findings with evidence, token usage and exports as JSON or log files.                                                                    |
-| Findings by revision | Browse what every agent reported in every run, per project revision. Nothing is merged or matched between runs.                          |
-| Export findings      | Save picked findings (or a whole revision) as one Markdown (.md), JSON (.json) or plain text (.txt) file. No AI, nothing sent anywhere.  |
-| Re-test              | Pick findings from an older revision and check, on the current one, whether each is resolved and why not if it is not.                   |
-| Project profile      | Optional per-agent orientation notes for a project, labelled unverified and never containing past findings.                              |
-| Toolchains           | A library of 59 host-side installable packs in six groups, plus custom add-ons.                                                          |
-| CLI                  | A packaged `sentry cli` that drives the running Desktop with machine-readable JSON.                                                      |
-| Languages            | The interface is available in English and Bulgarian (Settings → Application).                                                            |
-| Local-first          | Projects and history stay on your machine; the original source folder is never changed.                                                  |
+| Area                 | What it does                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Independent agents   | OpenCode, DeepSeek, GLM (through Claude Code), ChatGPT and Claude, all by default. Each agent works alone on the same snapshot.         |
+| Run modes            | Full QA for the whole project, or Targeted QA for chosen paths.                                                                         |
+| Evidence             | Findings with evidence, token usage and exports as JSON or log files.                                                                   |
+| Findings by revision | Browse what every agent reported in every run, per project revision. Nothing is merged or matched between runs.                         |
+| Export findings      | Save picked findings (or a whole revision) as one Markdown (.md), JSON (.json) or plain text (.txt) file. No AI, nothing sent anywhere. |
+| Re-test              | Pick findings from an older revision and check, on the current one, whether each is resolved and why not if it is not.                  |
+| Project profile      | Optional per-agent orientation notes for a project, labelled unverified and never containing past findings.                             |
+| Toolchains           | A library of 59 host-side installable packs in six groups, plus custom add-ons.                                                         |
+| CLI                  | A packaged `sentry cli` that drives the running Desktop with machine-readable JSON.                                                     |
+| Languages            | The interface is available in English and Bulgarian (Settings → Application).                                                           |
+| Local-first          | Projects and history stay on your machine; the original source folder is never changed.                                                 |
 
 ## Requirements
 
@@ -114,8 +114,8 @@ Full steps: [release notes](docs/releases/v2.0.5.md#updating-from-v204).
 | OpenCode | OpenCode    | yes             | OpenCode / OpenRouter provider settings         |
 | DeepSeek | DeepSeek    | yes             | DeepSeek API key                                |
 | GLM      | Claude Code | yes             | Z.AI GLM token                                  |
-| ChatGPT  | OpenCode    | no (opt-in)     | API key or a signed-in ChatGPT account          |
-| Claude   | Claude Code | no (opt-in)     | Anthropic API key or a signed-in Claude account |
+| ChatGPT  | OpenCode    | yes             | API key or a signed-in ChatGPT account          |
+| Claude   | Claude Code | yes             | Anthropic API key or a signed-in Claude account |
 
 Optional per-run settings: **Allow web access** and **Allow tool and SDK downloads**.
 Package registries (npm, PyPI, crates.io, Go, RubyGems, Maven, NuGet, Packagist) are
@@ -232,6 +232,7 @@ The original beta executable is not an approved credential downgrade target.
   including WSL2 and Ubuntu, continues after a restart, and has a full uninstaller that never removes an Ubuntu or
   WSL you installed yourself.
 - **Show more** opens the agent's whole current step in a dialog, with a Copy button.
+- **All five agents are the default**, also for `sentry cli run start` without `--agents`.
 - A **user guide** with annotated screenshots, in [English](docs/guide/Sentry-guide-windows-x64-en.pdf) and
   [Bulgarian](docs/guide/Sentry-guide-windows-x64-bg.pdf), and a macOS setup guide (beta) in
   [English](docs/guide/Sentry-guide-macos-arm64-en.pdf) and [Bulgarian](docs/guide/Sentry-guide-macos-arm64-bg.pdf).

@@ -15,7 +15,10 @@ and a Bulgarian user guide. No database migration and no schema change; the runt
 - **Uninstaller:** always removes the program, shortcuts and the `sentry` command; asks, each defaulting to No,
   whether to delete Sentry's data, the Ubuntu the wizard installed, and the WSL the wizard installed.
 - **Show more** opens the agent's whole current step in a dialog that keeps the clicked step and has a Copy button.
-- **Bulgarian user guide** (`docs/guide`, PDF with annotated screenshots); not part of the installed app.
+- **User guide in English and Bulgarian** and a **macOS setup guide (beta)** (`docs/guide`, PDFs with annotated
+  screenshots); not part of the installed app.
+- **All five agents are the default.** `sentry cli run start` without `--agents` now runs OpenCode, DeepSeek, GLM,
+  ChatGPT and Claude, as the Desktop already selects them all.
 
 ## [2.0.4] - 2026-11-26
 

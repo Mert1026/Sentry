@@ -39,8 +39,8 @@ export const AGENT_NAMES: readonly AgentName[] = [
   'chatgpt',
   'claude',
 ];
-/** Chosen when --agents is omitted. ChatGPT is opt-in: it needs an API key or a signed-in account. */
-export const DEFAULT_AGENT_NAMES: readonly AgentName[] = ['opencode', 'deepseek', 'glm'];
+/** Chosen when --agents is omitted: every agent, as the Desktop selects them all by default. */
+export const DEFAULT_AGENT_NAMES: readonly AgentName[] = AGENT_NAMES;
 
 function isAgentName(value: string): value is AgentName {
   return (AGENT_NAMES as readonly string[]).includes(value);

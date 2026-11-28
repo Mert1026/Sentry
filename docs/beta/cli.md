@@ -275,8 +275,9 @@ sentry cli toolchain install <pack-id> <version>
   earlier finding as `PASSED (resolved)`, `NOT PASSED (still there)` or `COULD
 NOT COMPLETE`, with the agent's reason (`--json` carries `verdict`:
   `no_longer_reproduces`, `still_reproduces`, `cannot_tell`).
-- `chatgpt` is opt-in (API key or signed-in ChatGPT account); omitting
-  `--agents` still means OpenCode, DeepSeek and GLM.
+- Omitting `--agents` means all five agents: OpenCode, DeepSeek, GLM, ChatGPT
+  and Claude. ChatGPT works with an API key or a signed-in ChatGPT account,
+  Claude with an Anthropic API key or a signed-in Claude account.
 - `--profile` hands each agent its own project notes, `--tools` allows
   toolchain downloads, `--revision <rev-id>` runs on a chosen revision.
 - A custom add-on is installed with `toolchain custom install <name> --command "<command>"`. It runs that

@@ -12,7 +12,7 @@
 import { resolveSentryDataRoot } from './data-root.js';
 import { ORPHAN_MIN_AGE_MS } from './storage-health.js';
 
-export const SENTRY_DEFAULT_AGENTS = ['opencode', 'deepseek', 'glm'] as const;
+export const SENTRY_DEFAULT_AGENTS = ['opencode', 'deepseek', 'glm', 'chatgpt', 'claude'] as const;
 // Safety fuse only (owner decision, option b): it bounds runaway cost and
 // stuck providers. It is NOT an investigation target and must never be
 // divided into phase budgets that decide when research is "done".
