@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8" />
+<title>Sentry — Инсталиране на macOS (бета)</title>
+<link rel="stylesheet" href="guide.css" />
+<style>
+  #ch-install { break-before: auto; margin-top: 9mm; }
+  h4:has(+ ol.steps) { break-after: avoid; }
+  ol.steps { break-inside: avoid; }
+  .chapter-head { break-after: avoid; }
+  @page { @bottom-left { content: 'Sentry · Инсталиране на macOS (бета)'; } }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<section class="cover">
+  <div class="brand"><img src="img/sentry-icon.png" alt="" /><span>SENTRY</span></div>
+  <h1>Инсталиране<br /><em>на macOS</em></h1>
+  <p class="lead">Как да инсталирате бета версията на Sentry на Mac с Apple Silicon: какво ви трябва, двете стъпки
+    на съветника за инсталиране и как да я премахнете отново.</p>
+  <svg class="grid" viewBox="0 0 400 300" aria-hidden="true">
+    <g fill="none" stroke="#4e7d48" stroke-width="1.4">
+      <rect x="40" y="20" width="320" height="200" rx="14" />
+      <path d="M10 250h380l-24 26H34z" />
+      <rect x="70" y="50" width="110" height="140" rx="8" />
+      <rect x="220" y="50" width="110" height="140" rx="8" stroke="#d4c00b" />
+      <path d="M180 120h40" stroke="#d4c00b" />
+      <path d="M90 80h70M90 100h50M90 120h60" />
+      <path d="M240 80h70M240 100h50M240 120h60M240 140h40" stroke="#d4c00b" />
+    </g>
+  </svg>
+  <div class="meta">
+    <div><b>Бета</b>macOS · Apple Silicon</div>
+    <div><b>Ноември 2026</b>Българско издание</div>
+    <div><b>Sentry</b>Независими QA агенти</div>
+  </div>
+</section>
+
+<!-- ============================== 01 BEFORE ============================== -->
+<section class="chapter" id="ch-before">
+  <header class="chapter-head">
+    <div class="num">01</div>
+    <div>
+      <h2>Преди да започнете</h2>
+      <p>Какво е бета версията за macOS и от какво има нужда вашият Mac.</p>
+    </div>
+  </header>
+
+  <div class="note warn" style="border-left-width: 1.6mm">
+    <b>Това е бета версия</b>
+    <p>Версията за macOS е изградена от кода на 2.0.4, затова съветникът показва <strong>версия 2.0.4</strong>.
+      Възможно е да ѝ липсва нещо, което Windows версията 2.0.5 има, например прозореца, който се отваря от „Покажи
+      още“. Моля, съобщете ни за всичко, което не работи.</p>
+  </div>
+
+  <p class="lede">На Mac Sentry пуска своята Linux част в <strong>отделна виртуална машина</strong>, която създава
+    с вградената виртуализация на Apple. Тази машина е само за Sentry и не вижда нито един ваш файл. Проектите ви се
+    копират в нея точно както в Windows.</p>
+
+  <h3>Какво ви трябва</h3>
+  <div class="cards">
+    <div class="card">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></div>
+      <h4>Apple Silicon</h4>
+      <p>Mac с чип M1 или по-нов и нова версия на macOS. Mac с Intel не се поддържат.</p>
+    </div>
+    <div class="card">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></div>
+      <h4>Място и памет</h4>
+      <p>Около 40 GB свободно място (виртуалната машина може да нарасне до 32 GB). Препоръчват се 16 GB памет:
+        виртуалната машина използва 6 GB.</p>
+    </div>
+    <div class="card">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/></svg></div>
+      <h4>Интернет и ключ</h4>
+      <p>Първата инсталация изтегля около 700 MB. Трябва ви и ключ за поне един AI доставчик — можете да го добавите
+        и по-късно.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 02 INSTALL ============================== -->
+<section class="chapter" id="ch-install">
+  <header class="chapter-head">
+    <div class="num">02</div>
+    <div>
+      <h2>Инсталиране</h2>
+      <p>Копирайте приложението в Applications, отворете го и съветникът свършва останалото в две стъпки.</p>
+    </div>
+  </header>
+
+  <h3>Копиране и отваряне на приложението</h3>
+  <ol class="steps">
+    <li><b>Изтеглете</b> <code>Sentry-…-Setup-Wizard-arm64.dmg</code> от страницата на версията и щракнете два пъти
+      върху него.</li>
+    <li><b>Плъзнете Sentry в Applications</b> в прозореца, който се отваря. После извадете диска (бутона ⏏ до него
+      във Finder).</li>
+    <li><b>Отворете Sentry от Applications.</b> Първия път съветникът за инсталиране се пуска сам.</li>
+  </ol>
+  <div class="note warn">
+    <b>Ако macOS блокира приложението</b>
+    <p>Ако macOS каже, че не може да провери Sentry, отворете <strong>System Settings → Privacy &amp;
+      Security</strong>, превъртете надолу и натиснете <strong>Open Anyway</strong> до Sentry. После отворете Sentry
+      отново.</p>
+  </div>
+
+  <h3>Стъпка 1 от 2: средата за изпълнение и инструментите на агентите</h3>
+  <p style="color: var(--ink-2)">Съветникът засега е само на английски, затова имената на бутоните са на
+    английски.</p>
+  <div class="cols wide-left">
+    <figure class="shot">
+      <div class="frame" data-src="img/macos/wizard-start.png">
+        <i class="pin" data-x="61.8" data-y="18.6" data-dx="12" data-dy="-4">1</i>
+        <i class="pin" data-x="63" data-y="31.1" data-dx="8" data-dy="0">2</i>
+        <i class="pin" data-x="86.2" data-y="49.5" data-dx="-8" data-dy="0">3</i>
+        <i class="pin" data-x="50" data-y="76" data-dx="0" data-dy="0">4</i>
+        <i class="pin" data-x="85" data-y="87.3" data-dx="0" data-dy="-7">5</i>
+      </div>
+      <figcaption><b>Първата страница на съветника.</b></figcaption>
+    </figure>
+    <ol class="legend">
+      <li><b>Linux машината и средата на Sentry</b> — инсталират се винаги. <span class="why">Виртуализацията на
+        Apple, без достъп до вашите файлове, същата изолация като в Windows.</span></li>
+      <li><b>Инструментите на агентите</b> — OpenCode, Claude Code и DeepSeek. <span class="why">Оставете и трите
+        отметнати, освен ако никога няма да ползвате даден агент.</span></li>
+      <li><b>Четирите стъпки</b> и тяхното състояние. Всяка става „Ready“.</li>
+      <li><b>Дневникът</b> — какво прави съветникът в момента.</li>
+      <li><b>Download &amp; Install All</b> — започва инсталирането.</li>
+    </ol>
+  </div>
+
+  <div class="cols wide-left">
+    <figure class="shot">
+      <div class="frame" data-src="img/macos/wizard-installing.png">
+        <i class="pin" data-x="84.5" data-y="56.6" data-dx="-8" data-dy="0">1</i>
+        <i class="pin" data-x="75" data-y="77" data-dx="0" data-dy="0">2</i>
+        <i class="pin" data-x="32" data-y="89.4" data-dx="8" data-dy="0">3</i>
+      </div>
+      <figcaption><b>По време на инсталирането.</b></figcaption>
+    </figure>
+    <ol class="legend">
+      <li><b>Състояние</b> — готовите стъпки показват „Ready“, текущата „Installing…“.</li>
+      <li><b>Дневникът</b> расте ред по ред.</li>
+      <li><b>Текущата стъпка</b> с прости думи.</li>
+    </ol>
+  </div>
+
+  <h4>Четирите стъпки</h4>
+  <ol class="steps" style="columns: 2; column-gap: 8mm">
+    <li><b>Linux машината</b>Ubuntu 24.04, само за Sentry.</li>
+    <li><b>Средата на Sentry</b>Изгражда се и се проверява в нея.</li>
+    <li><b>Инструментите на агентите</b>OpenCode, Claude Code, DeepSeek.</li>
+    <li><b>Проверка на изолацията</b>Средата, в която работят агентите.</li>
+  </ol>
+  <div class="note">
+    <b>Колко време отнема</b>
+    <p>Първия път 10–20 минути в зависимост от интернета. Не оставяйте Mac-а да заспи и не затваряйте прозореца.
+      Когато всичко е готово, бутонът става <strong>Next: Configure AI Keys →</strong>.</p>
+  </div>
+
+  <h3>Стъпка 2 от 2: AI ключове (по желание)</h3>
+  <div class="cols wide-left">
+    <figure class="shot">
+      <div class="frame" data-src="img/macos/wizard-keys.png">
+        <i class="pin" data-x="85" data-y="22.3" data-dx="0" data-dy="0">1</i>
+        <i class="pin" data-x="40" data-y="45.6" data-dx="0" data-dy="0">2</i>
+        <i class="pin" data-x="40" data-y="62.2" data-dx="0" data-dy="0">3</i>
+        <i class="pin" data-x="40" data-y="75.9" data-dx="0" data-dy="0">4</i>
+        <i class="pin" data-x="55" data-y="84.6" data-dx="0" data-dy="7">5</i>
+        <i class="pin" data-x="83" data-y="84.6" data-dx="0" data-dy="7">6</i>
+      </div>
+      <figcaption><b>Свързване на AI доставчиците.</b></figcaption>
+    </figure>
+    <ol class="legend">
+      <li><b>OpenCode</b> — ключ за OpenCode Go/Zen или за OpenRouter.</li>
+      <li><b>ChatGPT</b> — ключ от OpenAI. <span class="why">Или влезте с ChatGPT по-късно в приложението.</span></li>
+      <li><b>Claude</b> — ключ от Anthropic. <span class="why">Или влезте с Claude по-късно в приложението.</span></li>
+      <li><b>DeepSeek и GLM</b> — техните ключове; моделът се задава сам.</li>
+      <li><b>Skip &amp; Launch Sentry</b> — добавете ключовете по-късно в <strong>Настройки → Доставчици</strong>.</li>
+      <li><b>Save Keys &amp; Launch Sentry</b> — ключовете се пазят шифровани в macOS Keychain.</li>
+    </ol>
+  </div>
+  <p>Полетата за модел може да останат празни. След това Sentry се отваря. От следващото пускане нататък се отваря
+    направо, без съветника. За да смените ключовете отново през съветника, натиснете <strong>Configure AI
+    Keys</strong> на първата му страница.</p>
+
+  <div class="note">
+    <b>А после?</b>
+    <p>Всичко след това работи както в Windows: добавяне на проект, пускане на проверка, рундовете на агента и
+      резултатите. Вижте ръководството от глава 3.</p>
+  </div>
+</section>
+
+<!-- ============================== 03 PROBLEMS AND REMOVAL ============================== -->
+<section class="chapter" id="ch-trouble">
+  <header class="chapter-head">
+    <div class="num">03</div>
+    <div>
+      <h2>Проблеми и премахване на Sentry</h2>
+      <p>Честите проблеми и как да махнете Sentry от Mac-а.</p>
+    </div>
+  </header>
+
+  <table class="grid">
+    <tr><th>Какво виждате</th><th>Какво да направите</th></tr>
+    <tr><td>macOS казва, че не може да провери Sentry</td><td><strong>System Settings → Privacy &amp; Security →
+      Open Anyway</strong>, после отворете Sentry отново.</td></tr>
+    <tr><td>Съветникът спира с „Setup failed“ и бутонът показва <strong>Retry Installation</strong></td><td>Проверете
+      интернета и свободното място и натиснете <strong>Retry Installation</strong>. Linux машината, ако вече е
+      създадена, се използва повторно.</td></tr>
+    <tr><td>Sentry е бавен или паметта на Mac-а не стига</td><td>Затворете други тежки приложения. Виртуалната машина
+      има нужда от своите 6 GB.</td></tr>
+    <tr><td>Агент казва, че липсва ключ</td><td>Добавете ключа в <strong>Настройки → Доставчици</strong>.</td></tr>
+  </table>
+
+  <h3>Премахване на Sentry</h3>
+  <ol class="steps">
+    <li><b>Затворете Sentry.</b></li>
+    <li><b>Плъзнете Sentry</b> от Applications в кошчето (Trash).</li>
+    <li><b>Изтрийте и данните (по желание).</b> Във Finder изберете <strong>Go → Go to Folder…</strong>, напишете
+      <code>~/Library/Application Support</code> и изтрийте две папки: <strong>Sentry</strong> (Linux машината с
+      всички проекти и проверки) и <strong>@qa</strong> (настройките на приложението и запазените ключове). <span
+      class="why">Това не може да се отмени.</span></li>
+  </ol>
+</section>
+
+<script src="annotate.js"></script>
+</body>
+</html>

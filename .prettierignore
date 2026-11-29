@@ -8,5 +8,7 @@ pnpm-lock.yaml
 # Hand-laid-out print source of the user guide (commands, diagrams and markers depend on exact whitespace).
 docs/guide/guide.bg.html
 docs/guide/guide.en.html
+docs/guide/macos-setup.bg.html
+docs/guide/macos-setup.en.html
 docs/guide/macos.bg.html
 docs/guide/macos.en.html
