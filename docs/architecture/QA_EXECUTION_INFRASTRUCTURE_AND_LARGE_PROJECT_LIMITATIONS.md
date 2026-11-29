@@ -659,30 +659,26 @@ The implementation should first reuse the coordinator, repository, evidence pipe
 
 Paths below are relative to the repository root. Source files describe implementation; review documents retain their own revision-specific historical claims.
 
-| Area                            | Sources                                                                                                                                       |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product scope                   | `README.md`, `docs/architecture/v1-pipeline.md`                                                                                               |
-| Windows/WSL ownership           | `docs/architecture/windows-wsl-runtime.md`                                                                                                    |
-| Desktop services and transport  | `apps/desktop/src/main/services/desktop-service.ts`, `apps/desktop/src/main/services/wsl-runtime-client.ts`, `packages/runtime-protocol/src/` |
-| Credential boundary             | `apps/desktop/src/main/services/provider-credentials.ts`                                                                                      |
-| Runtime composition             | `apps/runtime/src/runtime.ts`, `apps/runtime/src/host.ts`                                                                                     |
-| Orchestration and checkpoints   | `packages/run-engine/src/index.ts`                                                                                                            |
-| Workspace materialization       | `packages/workspace-factory/src/index.ts`                                                                                                     |
-| Offline preparation             | `packages/run-engine/src/workspace-preparation.ts`                                                                                            |
-| Storage and schema              | `packages/persistence/src/paths.ts`, `database.ts`, `repository.ts`, `migrations.ts`                                                          |
-| Shared phase prompts            | `packages/evidence-pipeline/src/stage-prompts.ts`                                                                                             |
-| Depth and coverage              | `packages/evidence-pipeline/src/depth.ts`, `pipeline.ts`, `reporting.ts`                                                                      |
-| Reserve and recovery notes      | `packages/evidence-pipeline/src/phase-budget.ts`                                                                                              |
-| OpenCode integration            | `packages/harness-opencode/src/adapter.ts`, `client.ts`, `wire.ts`, `process.ts`                                                              |
-| DeepSeek integration            | `packages/harness-deepseek/src/adapter.ts`, `sdk.ts`                                                                                          |
-| GLM integration                 | `packages/harness-claude-code/src/adapter.ts`, `sdk.ts`, `launcher.ts`, `discovery.ts`                                                        |
-| UI coverage labels              | `apps/desktop/src/renderer/lib/qa-quality.ts`                                                                                                 |
-| Native deployment               | `apps/runtime/scripts/deploy-inner.sh`, `deploy-wsl-runtime.ps1`                                                                              |
-| Native recovery fixture         | `scripts/verification/qa-report-reserve.mjs`                                                                                                  |
-| Reporting-reserve verification  | `docs/reviews/qa-report-reserve.md`                                                                                                           |
-| Earlier timing investigation    | `docs/reviews/opencode-speed-investigation.md`                                                                                                |
-| Earlier missing-report analysis | `docs/reviews/sentry-run-01M5ZS2-assessment.md`                                                                                               |
-| Compact stages and streaming    | `docs/reviews/qa-stage-contracts.md`                                                                                                          |
-| Threat model                    | `docs/security/V1_THREAT_MODEL.md`, `docs/security/wsl-maintenance.md`                                                                        |
+| Area                           | Sources                                                                                                                                       |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product scope                  | `README.md`, `docs/architecture/v1-pipeline.md`                                                                                               |
+| Windows/WSL ownership          | `docs/architecture/windows-wsl-runtime.md`                                                                                                    |
+| Desktop services and transport | `apps/desktop/src/main/services/desktop-service.ts`, `apps/desktop/src/main/services/wsl-runtime-client.ts`, `packages/runtime-protocol/src/` |
+| Credential boundary            | `apps/desktop/src/main/services/provider-credentials.ts`                                                                                      |
+| Runtime composition            | `apps/runtime/src/runtime.ts`, `apps/runtime/src/host.ts`                                                                                     |
+| Orchestration and checkpoints  | `packages/run-engine/src/index.ts`                                                                                                            |
+| Workspace materialization      | `packages/workspace-factory/src/index.ts`                                                                                                     |
+| Offline preparation            | `packages/run-engine/src/workspace-preparation.ts`                                                                                            |
+| Storage and schema             | `packages/persistence/src/paths.ts`, `database.ts`, `repository.ts`, `migrations.ts`                                                          |
+| Shared phase prompts           | `packages/evidence-pipeline/src/stage-prompts.ts`                                                                                             |
+| Depth and coverage             | `packages/evidence-pipeline/src/depth.ts`, `pipeline.ts`, `reporting.ts`                                                                      |
+| Reserve and recovery notes     | `packages/evidence-pipeline/src/phase-budget.ts`                                                                                              |
+| OpenCode integration           | `packages/harness-opencode/src/adapter.ts`, `client.ts`, `wire.ts`, `process.ts`                                                              |
+| DeepSeek integration           | `packages/harness-deepseek/src/adapter.ts`, `sdk.ts`                                                                                          |
+| GLM integration                | `packages/harness-claude-code/src/adapter.ts`, `sdk.ts`, `launcher.ts`, `discovery.ts`                                                        |
+| UI coverage labels             | `apps/desktop/src/renderer/lib/qa-quality.ts`                                                                                                 |
+| Native deployment              | `apps/runtime/scripts/deploy-inner.sh`, `deploy-wsl-runtime.ps1`                                                                              |
+| Native recovery fixture        | `scripts/verification/qa-report-reserve.mjs`                                                                                                  |
+| Threat model                   | `docs/security/V1_THREAT_MODEL.md`, `docs/security/wsl-maintenance.md`                                                                        |
 
 The important unresolved question is not whether a model can be forced to stop. The runtime already has that protective mechanism. It is whether completed investigative value can be preserved early enough, and the intended scope made realistic enough, that a bounded stop leaves the owner with reliable, useful and accurately limited results.

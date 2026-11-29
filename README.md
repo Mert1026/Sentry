@@ -247,7 +247,7 @@ The original beta executable is not an approved credential downgrade target.
 - **Show more** opens the agent's whole current step in a dialog, with a Copy button.
 - **All five agents are the default**, also for `sentry cli run start` without `--agents`.
 - A **user guide** with annotated screenshots, in [English](docs/guide/Sentry-guide-windows-x64-en.pdf) and
-  [Bulgarian](docs/guide/Sentry-guide-windows-x64-bg.pdf), and a macOS setup guide (beta) in
+  [Bulgarian](docs/guide/Sentry-guide-windows-x64-bg.pdf), and a macOS user guide (beta) in
   [English](docs/guide/Sentry-guide-macos-arm64-en.pdf) and [Bulgarian](docs/guide/Sentry-guide-macos-arm64-bg.pdf).
 
 ### 2.0.4

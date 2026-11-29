@@ -1,9 +1,11 @@
 # Contributing
 
-Use Node >=22 and pnpm9.12.3. Inspect [branching and review](docs/development/branching.md)
-before creating a branch; ordinary work targets dev, while explicitly approved
-release or post-release maintenance follows its approved base/target. Preserve
-the owner's dirty worktree and use a separate checkout when needed.
+Thanks for helping improve Sentry. This page explains how to set up the project, make a change and open a pull
+request.
+
+## Set up
+
+You need Node.js 22 or newer and pnpm 9.12.3.
 
 ```text
 pnpm install --frozen-lockfile
@@ -11,13 +13,30 @@ pnpm build
 pnpm --filter @qa/desktop dev:electron
 ```
 
-The runtime needs a supported Linux/WSL environment, systemd user services,
-bubblewrap and socat. Development server setup is in the [Desktop README](apps/desktop/README.md).
-Run [appropriate tests and static checks](docs/development/testing.md), describe
-actual results/platform skips in the PR, and stop for owner review. Do not run
-paid provider campaigns or real elevated disk compaction without authorization.
+The runtime needs a Linux environment: WSL2 with Ubuntu on Windows, with systemd user services, bubblewrap and
+socat. The [Desktop README](apps/desktop/README.md) describes the development setup in detail.
 
-Read [architecture](docs/architecture/README.md), [security](docs/security/V1_THREAT_MODEL.md),
-and [release procedure](docs/releases/RELEASE_CHECKLIST.md). Agents also follow
-AGENTS.md, applicable CLAUDE.md/GEMINI.md/SOUL.md and .superharness instructions;
-those files are active tooling contracts, not disposable release reports.
+## Make a change
+
+1. Branch from `dev`; see [branching and review](docs/development/branching.md). Pull requests go into `dev`,
+   and `dev` is merged into `main` for each release.
+2. Keep each pull request to one change, and update the documentation it affects.
+3. Run the [tests and static checks](docs/development/testing.md) that fit the change:
+
+   ```text
+   pnpm format:check
+   pnpm lint
+   pnpm typecheck
+   pnpm test
+   ```
+
+4. In the pull request, describe what you changed and what you tested, including any tests that were skipped on
+   your platform.
+
+Runs against real AI providers cost money, so automated tests never call them. Don't add tests that do.
+
+## Further reading
+
+- [Architecture](docs/architecture/README.md)
+- [Security and threat model](docs/security/V1_THREAT_MODEL.md)
+- [Release procedure](docs/releases/RELEASE_CHECKLIST.md)
