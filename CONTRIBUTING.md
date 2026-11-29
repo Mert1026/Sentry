@@ -19,5 +19,5 @@ paid provider campaigns or real elevated disk compaction without authorization.
 
 Read [architecture](docs/architecture/README.md), [security](docs/security/V1_THREAT_MODEL.md),
 and [release procedure](docs/releases/RELEASE_CHECKLIST.md). Agents also follow
-AGENTS.md, applicable CLAUDE.md/GEMINI.md/SOUL.md and .superharness instructions;
-those files are active tooling contracts, not disposable release reports.
+CLAUDE.md and the .superharness instructions; those files are active tooling
+contracts, not disposable release reports.
