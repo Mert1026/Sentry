@@ -105,7 +105,11 @@ check() {
   local name="$1"
   shift
   local out=""
-  if out=$(timeout 60 "$@" 2>&1); then
+  # `timeout` cannot run shell functions; run those directly (they only start
+  # short commands such as /usr/bin/true and are bounded by --die-with-parent).
+  local runner=(timeout 60)
+  if declare -F "$1" >/dev/null; then runner=(); fi
+  if out=$("${runner[@]}" "$@" 2>&1); then
     result "$name" "PASS"
   else
     result "$name" "FAIL $(detail "$out")"
