@@ -164,7 +164,7 @@ jobs:
           node-version: 22
       - name: Linux launcher shell syntax
         run: |
-          for f in sentry scripts/launcher/linux/launcher.sh scripts/launcher/linux/lib/*.sh scripts/launcher/linux/distros/*.sh scripts/launcher/linux/commands/*.sh scripts/launcher/tests/test-*.sh; do
+          for f in sentry scripts/launcher/linux/launcher.sh scripts/launcher/linux/probe-ubuntu-sandbox.sh scripts/launcher/linux/lib/*.sh scripts/launcher/linux/distros/*.sh scripts/launcher/linux/commands/*.sh scripts/launcher/tests/test-*.sh; do
             bash -n "$f" || exit 1
           done
       - name: Launcher Linux decision-logic tests
@@ -175,6 +175,7 @@ jobs:
           bash scripts/launcher/tests/test-linux-framework.sh
           bash scripts/launcher/tests/test-package-map-sync.sh
           bash scripts/launcher/tests/test-ubuntu-packages.sh
+          bash scripts/launcher/tests/test-apparmor.sh
           bash scripts/launcher/tests/test-setup-phases.sh
           bash scripts/launcher/tests/test-node-resolve.sh
           bash scripts/launcher/tests/test-lifecycle-shim.sh

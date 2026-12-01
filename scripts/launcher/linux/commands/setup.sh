@@ -137,6 +137,17 @@ cmd_setup() {
   fi
   sentry_ok "Dependencies installed; Desktop built"
   if ! sentry_ensure_electron "$repo" "$pnpm_bin"; then return 1; fi
+  # Ubuntu 23.10+ blocks the user namespace Electron's sandbox needs unless an
+  # AppArmor profile allows it for this exact binary (asks before sudo).
+  local electron_exe="$(sentry_electron_binary "$repo")"
+  if ! sentry_apparmor_ensure "$electron_exe"; then
+    sentry_fail "Sentry Desktop cannot start without the AppArmor profile."
+    return 1
+  fi
+  case "$(sentry_apparmor_state "$electron_exe")" in
+    current) sentry_ok "Desktop sandbox: AppArmor profile $(sentry_apparmor_profile_name "$electron_exe")" ;;
+    *) sentry_ok "Desktop sandbox: no AppArmor profile needed" ;;
+  esac
 
   sentry_section "[9/12] Native runtime"
   local deploy_version="${version}-${sha}"

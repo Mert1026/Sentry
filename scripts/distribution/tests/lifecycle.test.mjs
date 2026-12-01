@@ -67,7 +67,15 @@ async function fixture(t, executable = '#!/bin/bash\nexit 0\n') {
     await cp(join(repo, 'distribution', file), join(root, 'scripts/distribution', file));
   await cp(join(repo, 'distribution/release.sh'), join(root, 'sentry'));
   await mkdir(join(root, 'scripts/launcher/linux/lib'), { recursive: true });
-  for (const file of ['host-gate.sh', 'desktop-ctl.sh'])
+  await mkdir(join(root, 'scripts/launcher/linux/distros'), { recursive: true });
+  await cp(
+    join(repo, 'launcher/linux/distros/ubuntu.sh'),
+    join(root, 'scripts/launcher/linux/distros/ubuntu.sh'),
+  );
+  // User namespaces unrestricted in the fixture: the AppArmor path is
+  // covered by test-apparmor.sh and must not depend on the CI runner.
+  await writeFile(join(temp, 'userns-restrict'), '0\n');
+  for (const file of ['host-gate.sh', 'desktop-ctl.sh', 'apparmor.sh'])
     await cp(
       join(repo, 'launcher/linux/lib', file),
       join(root, 'scripts/launcher/linux/lib', file),
@@ -109,6 +117,7 @@ async function fixture(t, executable = '#!/bin/bash\nexit 0\n') {
     DISPLAY: ':fixture',
     WAYLAND_DISPLAY: '',
     SENTRY_OS_RELEASE_PATH: join(temp, 'os-release'),
+    SENTRY_USERNS_SYSCTL_PATH: join(temp, 'userns-restrict'),
     FIXTURE_TEMP: temp,
   };
   async function seal() {

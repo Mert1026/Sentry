@@ -99,7 +99,11 @@ cmd_doctor() {
     if printf '%s\n' "$sandbox_out" | grep -q '^SANDBOX_INIT_OK$'; then
       doctor_add "Sandbox init" PASS "bubblewrap smoke passed (no model contact)"
     else
-      doctor_add "Sandbox init" FAIL "bubblewrap cannot initialize: $(printf '%s\n' "$sandbox_out" | grep '^SANDBOX_INIT_FAIL' | head -n 1)"
+      local restricted_note=""
+      if declare -F sentry_userns_restricted >/dev/null && sentry_userns_restricted; then
+        restricted_note=" (Ubuntu's AppArmor user-namespace restriction is on: kernel.apparmor_restrict_unprivileged_userns=1)"
+      fi
+      doctor_add "Sandbox init" FAIL "bubblewrap cannot initialize: $(printf '%s\n' "$sandbox_out" | grep '^SANDBOX_INIT_FAIL' | head -n 1)$restricted_note"
     fi
   else
     doctor_add "systemd user manager" WARN "skipped: unsupported host"
@@ -175,6 +179,14 @@ cmd_doctor() {
   fi
   local exe="$(sentry_electron_binary "$repo")"
   if [ -n "$exe" ]; then doctor_add "Electron binary" PASS "present"; else doctor_add "Electron binary" FAIL "missing"; fi
+  if [ -n "$exe" ] && declare -F sentry_apparmor_state >/dev/null; then
+    case "$(sentry_apparmor_state "$exe")" in
+      not-needed) doctor_add "Desktop sandbox (AppArmor)" PASS "user namespaces are not restricted on this host" ;;
+      current) doctor_add "Desktop sandbox (AppArmor)" PASS "profile $(sentry_apparmor_profile_name "$exe") installed" ;;
+      bad-path) doctor_add "Desktop sandbox (AppArmor)" FAIL "Electron path cannot be named in a profile: $exe" ;;
+      *) doctor_add "Desktop sandbox (AppArmor)" FAIL "profile missing: Desktop cannot start (run: sentry setup)" ;;
+    esac
+  fi
 
   echo "CLI broker"
   echo "----------"

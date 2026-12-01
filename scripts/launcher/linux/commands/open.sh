@@ -17,6 +17,15 @@ cmd_open() {
     sentry_fail "Electron binary not found. Run: sentry setup"
     return 1
   fi
+  if declare -F sentry_apparmor_state >/dev/null; then
+    case "$(sentry_apparmor_state "$exe")" in
+      missing | bad-path)
+        sentry_fail "Ubuntu blocks the sandbox Sentry Desktop needs (AppArmor profile missing)."
+        echo "Run: sentry setup"
+        return 1
+        ;;
+    esac
+  fi
   if ! command -v setsid >/dev/null 2>&1; then
     sentry_fail "setsid is unavailable (util-linux required for detached launch)."
     return 1

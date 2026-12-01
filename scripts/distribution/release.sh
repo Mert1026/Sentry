@@ -16,7 +16,22 @@ if [ "$COMMAND" = version ]; then cat "$ROOT/build-identity.json"; exit 0; fi
 . "$ROOT/scripts/launcher/linux/lib/host-gate.sh"
 sentry_require_supported_host
 [ "$(uname -m)" = x86_64 ] || { echo 'x64 required' >&2; exit 1; }
+. "$ROOT/scripts/launcher/linux/distros/ubuntu.sh"
+. "$ROOT/scripts/launcher/linux/lib/apparmor.sh"
+# Ubuntu blocks the user namespace Electron's sandbox needs unless an
+# AppArmor profile allows it for this exact binary. Every command below that
+# starts desktop/sentry (stop control, open) needs it, so setup installs it
+# first (asking before sudo) and the others refuse with a clear next step.
+release_apparmor_required() {
+  case "$(sentry_apparmor_state "$ROOT/desktop/sentry")" in
+    missing | bad-path)
+      echo 'Ubuntu blocks the sandbox Sentry Desktop needs (AppArmor profile missing). Run: ./sentry setup' >&2
+      return 1 ;;
+  esac
+  return 0
+}
 release_stop() {
+  release_apparmor_required || return 1
   command -v timeout >/dev/null || { echo 'GNU timeout (coreutils) required; maintenance refused. Repair prerequisites and retry stop.' >&2; return 1; }
   local control_status=0
   # GNU timeout creates a separate process group for this short-lived helper.
@@ -40,11 +55,12 @@ release_stop() {
 }
 case "$COMMAND" in
   cli) exec node "$ROOT/cli/sentry-cli.cjs" "$@" ;;
-  setup|repair) release_stop; bash "$ROOT/scripts/distribution/bootstrap-runtime.sh" native ;;
+  setup|repair) sentry_apparmor_ensure "$ROOT/desktop/sentry" || exit 1; release_stop; bash "$ROOT/scripts/distribution/bootstrap-runtime.sh" native ;;
   open)
     [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || { echo 'Use a graphical session' >&2; exit 1; }
     [ -x "$ROOT/desktop/sentry" ] || { echo 'Packaged Desktop executable unavailable; verify/extract the approved archive again.' >&2; exit 1; }
     command -v setsid >/dev/null || { echo 'setsid (util-linux) required for detached launch.' >&2; exit 1; }
+    release_apparmor_required || exit 1
     . "$ROOT/scripts/launcher/linux/lib/desktop-ctl.sh"
     mkdir -p "$HOME/.local/share/sentry/logs"
     log="$HOME/.local/share/sentry/logs/release-desktop.log"

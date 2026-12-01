@@ -71,7 +71,12 @@ export function requiredFiles(target) {
     'CLI.md',
     ...(target === 'windows-x64'
       ? ['desktop/Sentry.exe', 'sentry.ps1']
-      : ['desktop/sentry', 'sentry']),
+      : [
+          'desktop/sentry',
+          'sentry',
+          'scripts/launcher/linux/distros/ubuntu.sh',
+          'scripts/launcher/linux/lib/apparmor.sh',
+        ]),
   ];
 }
 
