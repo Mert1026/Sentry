@@ -7,9 +7,9 @@ if [ "$MODE" != native ] && [ "$MODE" != wsl ]; then echo 'Expected native or ws
 if [ "$(uname -m)" != x86_64 ]; then echo 'Sentry requires x64 Linux' >&2; exit 1; fi
 if [ "$MODE" = native ]; then
   . "$DIST/scripts/launcher/linux/lib/host-gate.sh"
-  sentry_require_cachyos
-  if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then echo 'Use a CachyOS graphical session' >&2; exit 1; fi
-  command -v pacman >/dev/null || { echo 'CachyOS pacman is required' >&2; exit 1; }
+  sentry_require_supported_host
+  if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then echo 'Use an Ubuntu graphical session' >&2; exit 1; fi
+  command -v apt-get >/dev/null || { echo 'Ubuntu apt-get is required' >&2; exit 1; }
 else
   grep -qi microsoft /proc/sys/kernel/osrelease || { echo 'WSL2 Linux runtime required' >&2; exit 1; }
 fi
@@ -17,13 +17,13 @@ command -v node >/dev/null || { echo 'Install standalone Linux Node >=22, then r
 node -e 'if(process.platform!=="linux" || process.versions.electron || +process.versions.node.split(".")[0]<22)process.exit(1)' || { echo 'Standalone Linux Node >=22 required' >&2; exit 1; }
 node "$DIST/scripts/distribution/verify.mjs" "$DIST"
 expected_target=windows-x64
-if [ "$MODE" = native ]; then expected_target=cachyos-x64; fi
+if [ "$MODE" = native ]; then expected_target=ubuntu-x64; fi
 node -e 'const m=require(process.argv[1]);if(m.targetPlatform!==process.argv[2])process.exit(1)' "$DIST/distribution.json" "$expected_target"
 command -v pnpm >/dev/null || { echo 'Install Linux pnpm 9.12.3 (npm install --prefix "$HOME/.local/share/sentry/pnpm" pnpm@9.12.3), add its bin to PATH, retry' >&2; exit 1; }
 pin=$(node -p 'require(process.argv[1]).packageManager.split("@")[1]' "$DIST/runtime-source/package.json")
 [ "$(pnpm --version)" = "$pin" ] || { echo "Linux pnpm $pin required" >&2; exit 1; }
 for tool in systemctl systemd-run bwrap socat; do
-  command -v "$tool" >/dev/null || { echo "Missing $tool; install systemd/bubblewrap/socat using apt in Ubuntu WSL or pacman in CachyOS, then retry. No sudo was run." >&2; exit 1; }
+  command -v "$tool" >/dev/null || { echo "Missing $tool; install systemd/bubblewrap/socat using apt in Ubuntu, then retry. No sudo was run." >&2; exit 1; }
 done
 systemctl --user show-environment >/dev/null || { echo 'systemd user manager unavailable; see INSTALL.md (WSL systemd=true / enable-linger)' >&2; exit 1; }
 bwrap --dev-bind / / --proc /proc /usr/bin/true || { echo 'bubblewrap cannot initialize; repair sandbox prerequisites' >&2; exit 1; }

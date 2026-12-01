@@ -8,7 +8,7 @@
 import type { HostPlatform } from './host-platform.js';
 import {
   detectLinuxDistribution,
-  isCachyOs,
+  isSupportedLinuxHost,
   unsupportedDistroError,
 } from './linux/linux-host-info.js';
 import { NativeLinuxPlatform } from './linux/native-linux-platform.js';
@@ -35,7 +35,7 @@ function unsupportedPlatform(platform: string): Error {
     new Error(
       'Unsupported host platform: ' +
         platform +
-        '. Sentry Desktop supports Windows (WSL2) and CachyOS Linux.',
+        '. Sentry Desktop supports Windows (WSL2) and Ubuntu 24.04/26.04 LTS.',
     ),
     { code: 'HOST_PLATFORM_UNSUPPORTED' },
   );
@@ -53,13 +53,13 @@ export async function createHostPlatform(
     });
   }
   if (platform === 'linux') {
-    // Fail fast on non-CachyOS hosts: detection runs here (routing) and
+    // Fail fast on unsupported Linux hosts: detection runs here (routing) and
     // again lazily inside the platform (enforcement for direct use).
     const detected =
       options.readOsRelease === undefined
         ? await detectLinuxDistribution()
         : await detectLinuxDistribution(options.readOsRelease);
-    if (detected === undefined || !isCachyOs(detected)) {
+    if (detected === undefined || !isSupportedLinuxHost(detected)) {
       throw unsupportedDistroError(detected?.prettyName ?? 'unknown');
     }
     return new NativeLinuxPlatform({

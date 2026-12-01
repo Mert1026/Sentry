@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/doctor.sh — non-destructive native diagnostics (CachyOS).
+# commands/doctor.sh — non-destructive native diagnostics (Ubuntu LTS).
 # Never prints secrets: versions/paths/presence only. Exit 1 on any FAIL.
 set -u
 
@@ -11,15 +11,15 @@ cmd_doctor() {
   doctor_add() { printf '%s|%s|%s\n' "$1" "$2" "${3:-}" >> "$results_file"; }
 
   echo ""
-  echo "Sentry doctor (CachyOS)"
+  echo "Sentry doctor (Ubuntu)"
 
   echo "Host"
   echo "----"
   local gated_ok=1
-  if sentry_require_cachyos >/dev/null 2>&1; then
-    doctor_add "CachyOS detected" PASS "$(sentry_os_pretty)"
+  if sentry_require_supported_host >/dev/null 2>&1; then
+    doctor_add "Supported Ubuntu host" PASS "$(sentry_os_pretty)"
   else
-    doctor_add "CachyOS detected" FAIL "$(sentry_os_pretty): native support targets CachyOS only"
+    doctor_add "Supported Ubuntu host" FAIL "$(sentry_os_pretty): native support targets ${SENTRY_SUPPORTED_HOST_LABEL:-supported Ubuntu LTS releases} only"
     gated_ok=0
   fi
 

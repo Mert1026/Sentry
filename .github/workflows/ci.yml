@@ -152,11 +152,11 @@ jobs:
     # Native Desktop validation remains on shared integration. Windows release
     # stabilization still requires the Ubuntu quality/runtime/security job above.
     if: github.ref != 'refs/heads/release/v1.0.0-windows' && github.base_ref != 'release/v1.0.0-windows' && github.head_ref != 'release/v1.0.0-windows'
-    # Native launcher on generic Linux (no CachyOS): proves the framework,
-    # decision logic, fixture tests, and the CachyOS-only gate. Ubuntu must
-    # fail closed here — this job never implies Ubuntu product support.
-    name: launcher (linux, no CachyOS)
-    runs-on: ubuntu-latest
+    # Native launcher on Ubuntu 24.04 LTS: proves the framework, decision
+    # logic, fixture tests and the Ubuntu LTS host gate. Other hosts must fail
+    # closed. A CI pass is not a clean-machine Ubuntu Desktop acceptance.
+    name: launcher (linux, Ubuntu 24.04)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -195,5 +195,12 @@ jobs:
         run: |
           ./sentry help
           ./sentry version
-          if ./sentry status; then echo 'Ubuntu must fail closed, never claim support'; exit 1; fi
-          ./sentry status 2>&1 | grep -q 'CachyOS only'
+          # The runner itself is a supported host.
+          bash -c '. scripts/launcher/linux/lib/host-gate.sh; sentry_host_supported' || { echo 'Ubuntu 24.04 runner must pass the host gate'; exit 1; }
+          # Any other host fails closed with exit 3 and the support message.
+          fixture="$RUNNER_TEMP/os-release-fedora"
+          printf '%s\n' 'ID=fedora' 'VERSION_ID=43' 'PRETTY_NAME="Fedora Linux 43"' > "$fixture"
+          code=0
+          SENTRY_OS_RELEASE_PATH="$fixture" ./sentry status > "$RUNNER_TEMP/gate.out" 2>&1 || code=$?
+          if [ "$code" -ne 3 ]; then echo "Fedora must fail closed with exit 3, got $code"; exit 1; fi
+          grep -q 'Ubuntu 24.04 LTS and 26.04 LTS only' "$RUNNER_TEMP/gate.out"

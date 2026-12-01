@@ -5,7 +5,7 @@
  * renderer. Only the host-specific edges vary: how the runtime process is
  * launched, how project source paths reach Linux, and which host facts
  * the UI/CLI may display. This contract is that edge — two small
- * implementations exist (Windows/WSL2, native CachyOS Linux), never a
+ * implementations exist (Windows/WSL2, native Ubuntu Linux), never a
  * second Desktop application.
  */
 import type {

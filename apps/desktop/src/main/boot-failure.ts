@@ -1,7 +1,7 @@
 /**
  * Boot-failure classification for the fatal startup screen (Electron main).
  *
- * A runtime startup failure must never show WSL guidance on CachyOS (or
+ * A runtime startup failure must never show WSL guidance on native Ubuntu (or
  * vice versa). Classification prefers structured host identity attached
  * to the error (hostPlatform/executionMode) and only falls back to
  * message matching for legacy unstructured errors — never the reverse.
@@ -54,10 +54,10 @@ export function classifyBootFailure(
   } else if (code === 'RUNTIME_OFFLINE' || code === 'RUNTIME_TIMEOUT') {
     if (nativeByStructure) kind = 'native-runtime-offline';
     else if (wslByStructure) kind = 'wsl-runtime-offline';
-    else if (/cachyos|native[ -]linux/i.test(message)) kind = 'native-runtime-offline';
+    else if (/native[ -]linux/i.test(message)) kind = 'native-runtime-offline';
     else if (/runtime|wsl|handshake/i.test(message)) kind = 'wsl-runtime-offline';
     else kind = 'data-store';
-  } else if (/cachyos|native[ -]linux/i.test(message)) {
+  } else if (/native[ -]linux/i.test(message)) {
     kind = 'native-runtime-offline';
   } else if (/runtime|wsl|handshake/i.test(message)) {
     kind = 'wsl-runtime-offline';
@@ -91,7 +91,9 @@ export function fatalScreenCopy(
       intro: t(
         'Sentry Desktop is running, but the native Linux execution runtime could not start.',
       ),
-      help: t('QA execution is disabled. Native Linux support currently targets CachyOS only.'),
+      help: t(
+        'QA execution is disabled. Native Linux support currently targets Ubuntu 24.04 LTS and 26.04 LTS only.',
+      ),
     };
   }
   if (kind === 'wsl-runtime-offline') {

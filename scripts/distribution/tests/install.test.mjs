@@ -36,7 +36,7 @@ async function fixture(t) {
     bin = join(temp, 'bin');
   await mkdir(home);
   await mkdir(bin);
-  for (const path of requiredFiles('cachyos-x64')) {
+  for (const path of requiredFiles('ubuntu-x64')) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), 'fixture');
   }
@@ -65,8 +65,8 @@ async function fixture(t) {
     join(root, 'scripts/launcher/linux/lib/host-gate.sh'),
   );
   const osRelease = join(temp, 'os-release');
-  await writeFile(osRelease, 'ID=cachyos\n');
-  for (const tool of ['systemctl', 'systemd-run', 'bwrap', 'socat', 'pacman'])
+  await writeFile(osRelease, 'ID=ubuntu\nVERSION_ID="24.04"\n');
+  for (const tool of ['systemctl', 'systemd-run', 'bwrap', 'socat', 'apt-get'])
     await writeFile(join(bin, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   await writeFile(join(bin, 'pnpm'), '#!/bin/sh\necho 9.12.3\n', { mode: 0o755 });
   const fakeHost = `let buf='';process.stdin.on('data', c=>{buf+=c;let n;while((n=buf.indexOf('\\n'))>=0){const r=JSON.parse(buf.slice(0,n));buf=buf.slice(n+1);if(r.method==='runtime.hello'){console.log(JSON.stringify({type:'response',id:r.id,ok:true,result:{protocolVersion:1,runtimeVersion:'0.1.0-beta.1',sourceCommit:(process.env.TEST_FAIL_HELLO==='1'||(process.env.TEST_FAIL_ACTIVE==='1'&&process.argv[1].includes('/current/')))?'b'.repeat(40):'a'.repeat(40),platform:'linux',isElectron:false,nodeVersion:process.version}}));}else{process.exit(0);}}});`;
@@ -81,7 +81,7 @@ async function fixture(t) {
     JSON.stringify({
       ...identity,
       buildPlatform: 'linux-x64',
-      targetPlatform: 'cachyos-x64',
+      targetPlatform: 'ubuntu-x64',
       artifactType: 'versioned-archive',
       checksumAlgorithm: 'SHA256',
       toolchain: {},
@@ -156,9 +156,9 @@ test(
   linux,
   async (t) => {
     const f = await fixture(t);
-    await writeFile(f.osRelease, 'ID=ubuntu\n');
+    await writeFile(f.osRelease, 'ID=ubuntu\nVERSION_ID="25.10"\n');
     assert.notEqual(f.run().status, 0);
-    await writeFile(f.osRelease, 'ID=cachyos\n');
+    await writeFile(f.osRelease, 'ID=ubuntu\nVERSION_ID="24.04"\n');
     await writeFile(join(f.bin, 'uname'), '#!/bin/sh\necho aarch64\n', { mode: 0o755 });
     assert.notEqual(f.run().status, 0);
     await rm(join(f.bin, 'uname'));

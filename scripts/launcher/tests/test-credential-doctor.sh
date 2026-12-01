@@ -18,7 +18,7 @@ EXE
 chmod +x "$fixture/electron"
 for mode in present unavailable; do
   output=$(env HOME="$fixture/home" REPO_ROOT="$fixture/repo" FIXTURE_EXE="$fixture/electron" FIXTURE_MODE="$mode" DOCTOR_SOURCE="$REPO/scripts/launcher/linux/commands/doctor.sh" bash <<'RUN'
-sentry_require_cachyos() { return 1; }
+sentry_require_supported_host() { return 1; }
 sentry_os_pretty() { echo 'fixture unsupported host'; }
 sentry_preferred_node() { command -v node; }
 sentry_electron_binary() { printf '%s\n' "$FIXTURE_EXE"; }

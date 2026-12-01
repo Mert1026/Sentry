@@ -126,17 +126,19 @@ export function versionContains(output, version) {
 }
 
 /**
- * Native Linux (CachyOS) decisions. Pure and testable; the bash launcher
- * implements the effects. os-release parsing mirrors
- * scripts/launcher/linux/lib/host-gate.sh; the package table mirrors
+ * Native Linux decisions. Pure and testable; the bash launcher implements
+ * the effects. os-release parsing and the supported-host rule mirror
+ * scripts/launcher/linux/lib/host-gate.sh and
+ * apps/desktop/src/main/platform/linux/linux-host-info.ts; the package table mirrors
  * scripts/launcher/linux/distros/cachyos.sh. Both sides cross-check the
  * table in scripts/launcher/tests/test-package-map-sync.sh.
  */
 
-/** Parse /etc/os-release content into { id, idLike, prettyName }. */
+/** Parse /etc/os-release content into { id, idLike, versionId, prettyName }. */
 export function parseOsRelease(content) {
   const fields = {};
-  if (typeof content !== 'string') return { id: '', idLike: '', prettyName: 'unknown' };
+  if (typeof content !== 'string')
+    return { id: '', idLike: '', versionId: '', prettyName: 'unknown' };
   for (const line of content.split('\n')) {
     const match = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line.trim());
     if (!match) continue;
@@ -148,13 +150,25 @@ export function parseOsRelease(content) {
   }
   const id = String(fields.ID || '').toLowerCase();
   const idLike = String(fields.ID_LIKE || '').toLowerCase();
+  const versionId = String(fields.VERSION_ID || '');
   const prettyName = fields.PRETTY_NAME || fields.NAME || id || 'unknown';
-  return { id, idLike, prettyName };
+  return { id, idLike, versionId, prettyName };
 }
 
-/** Product support: ID=cachyos only. ID_LIKE is never sufficient. */
-export function isCachyOsSupported(osRelease) {
-  return osRelease !== null && osRelease !== undefined && osRelease.id === 'cachyos';
+/** Ubuntu LTS releases with native support. */
+export const SUPPORTED_UBUNTU_VERSIONS = ['24.04', '26.04'];
+
+/**
+ * Product support: ID=ubuntu with a supported LTS VERSION_ID. ID_LIKE is
+ * never sufficient, so Ubuntu derivatives and other distributions fail closed.
+ */
+export function isSupportedLinuxHost(osRelease) {
+  return (
+    osRelease !== null &&
+    osRelease !== undefined &&
+    osRelease.id === 'ubuntu' &&
+    SUPPORTED_UBUNTU_VERSIONS.includes(osRelease.versionId)
+  );
 }
 
 /**

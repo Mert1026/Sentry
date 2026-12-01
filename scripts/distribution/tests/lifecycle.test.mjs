@@ -49,7 +49,7 @@ async function fixture(t, executable = '#!/bin/bash\nexit 0\n') {
     }
     await rm(temp, { recursive: true, force: true });
   });
-  for (const path of requiredFiles('cachyos-x64')) {
+  for (const path of requiredFiles('ubuntu-x64')) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), 'fixture');
   }
@@ -72,7 +72,7 @@ async function fixture(t, executable = '#!/bin/bash\nexit 0\n') {
       join(repo, 'launcher/linux/lib', file),
       join(root, 'scripts/launcher/linux/lib', file),
     );
-  await writeFile(join(temp, 'os-release'), 'ID=cachyos\n');
+  await writeFile(join(temp, 'os-release'), 'ID=ubuntu\nVERSION_ID="24.04"\n');
   // Scoped real pgrep: never observe or signal an owner's Desktop as a fixture.
   await writeFile(
     join(bin, 'pgrep'),
@@ -118,7 +118,7 @@ async function fixture(t, executable = '#!/bin/bash\nexit 0\n') {
       JSON.stringify({
         ...identity,
         buildPlatform: 'linux-x64',
-        targetPlatform: 'cachyos-x64',
+        targetPlatform: 'ubuntu-x64',
         artifactType: 'versioned-archive',
         checksumAlgorithm: 'SHA256',
         toolchain: {},

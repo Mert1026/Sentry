@@ -144,11 +144,11 @@ describe('native linux runtime launch', () => {
     const client = new NativeLinuxRuntimeClient({
       nodeExecutable: NODE,
       runtimeEntry: ENTRY,
-      distribution: { id: 'cachyos', prettyName: 'CachyOS' },
+      distribution: { id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' },
       launcher: () => fake as unknown as ChildProcess,
     });
     await client.start();
-    expect(client.status.distribution).toEqual({ id: 'cachyos', prettyName: 'CachyOS' });
+    expect(client.status.distribution).toEqual({ id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' });
     expect(client.status.distro).toBeUndefined();
     await client.stop();
   });

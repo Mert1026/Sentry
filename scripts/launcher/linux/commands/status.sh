@@ -63,7 +63,7 @@ cmd_status() {
   echo "  Commit      $sha"
   echo "  Clean       $clean"
   echo "Host"
-  echo "  Platform    CachyOS ($pretty)"
+  echo "  Platform    $pretty"
   echo "  Node        $node_info"
   echo "  systemd     $systemd"
   echo "Sentry"

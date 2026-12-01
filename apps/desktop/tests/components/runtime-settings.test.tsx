@@ -40,13 +40,13 @@ const linuxDistros = {
   selected: null,
   hostPlatform: 'linux',
   executionMode: 'native-linux',
-  distribution: { id: 'cachyos', prettyName: 'CachyOS' },
+  distribution: { id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' },
 };
 const linuxStatus = {
   connected: true,
   hostPlatform: 'linux',
   executionMode: 'native-linux',
-  distribution: { id: 'cachyos', prettyName: 'CachyOS' },
+  distribution: { id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' },
 };
 
 describe('runtime settings host views', () => {
@@ -63,10 +63,10 @@ describe('runtime settings host views', () => {
     expect(markup).not.toContain('Note length limit');
   });
 
-  it('shows native host facts without WSL guidance on CachyOS', () => {
+  it('shows native host facts without WSL guidance on native Ubuntu', () => {
     const markup = renderWith(linuxDistros, linuxStatus);
     expect(markup).toContain('Execution Runtime');
-    expect(markup).toContain('CachyOS');
+    expect(markup).toContain('Ubuntu 24.04.3 LTS');
     expect(markup).toContain('Native Linux');
     expect(markup).not.toContain('Save distribution');
     expect(markup).not.toContain('Change distribution');

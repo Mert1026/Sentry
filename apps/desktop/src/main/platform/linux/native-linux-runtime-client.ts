@@ -1,6 +1,6 @@
 /**
  * Native Linux runtime client: Electron Desktop -> native Node.js child
- * -> Sentry Linux Runtime (CachyOS only).
+ * -> Sentry Linux Runtime (Ubuntu 24.04/26.04 LTS only).
  *
  * As thin as WslRuntimeClient: the ONLY native concerns are the Node
  * executable, argv construction, and native error text. Transport

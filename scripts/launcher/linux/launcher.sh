@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Native Linux launcher framework (CachyOS only): command routing.
+# Native Linux launcher framework (Ubuntu 24.04/26.04 LTS only): command routing.
 # Each command lives in commands/<name>.sh; shared behavior in lib/.
-# help/version work on any host; every other command requires CachyOS.
+# help/version work on any host; every other command requires a supported Ubuntu host.
 set -euo pipefail
 
 LINUX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,7 +37,7 @@ cmd_help() {
   echo "  sentry <command>"
   echo ""
   echo "Commands:"
-  echo "  setup     Prepare CachyOS host and Sentry (idempotent)"
+  echo "  setup     Prepare the Ubuntu host and Sentry (idempotent)"
   echo "  open      Launch Sentry Desktop"
   echo "  update    Pull latest commits and update Sentry"
   echo "  stop      Gracefully stop Sentry"
@@ -47,7 +47,7 @@ cmd_help() {
   echo "  version   Show version and commit"
   echo "  help      Show this help"
   echo ""
-  echo "Native Linux support: CachyOS"
+  echo "Native Linux support: Ubuntu 24.04 LTS and 26.04 LTS"
   return 0
 }
 
@@ -67,37 +67,37 @@ case "$cmd" in
     exit "$?"
     ;;
   doctor)
-    sentry_require_cachyos || exit 3
+    sentry_require_supported_host || exit 3
     cmd_doctor "$@"
     exit "$?"
     ;;
   open)
-    sentry_require_cachyos || exit 3
+    sentry_require_supported_host || exit 3
     cmd_open "$@"
     exit "$?"
     ;;
   stop)
-    sentry_require_cachyos || exit 3
+    sentry_require_supported_host || exit 3
     cmd_stop "$@"
     exit "$?"
     ;;
   status)
-    sentry_require_cachyos || exit 3
+    sentry_require_supported_host || exit 3
     cmd_status "$@"
     exit "$?"
     ;;
   update)
-    sentry_require_cachyos || exit 3
+    sentry_require_supported_host || exit 3
     cmd_update "$@"
     exit "$?"
     ;;
   __post-update)
-    sentry_require_cachyos || exit 3
+    sentry_require_supported_host || exit 3
     cmd_post_update "$@"
     exit "$?"
     ;;
   cli)
-    sentry_require_cachyos || exit 3
+    sentry_require_supported_host || exit 3
     cmd_cli "$@"
     exit "$?"
     ;;

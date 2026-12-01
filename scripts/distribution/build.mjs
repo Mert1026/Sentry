@@ -10,8 +10,8 @@ import { bundleCli } from './bundle-cli.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const target = process.argv[2];
-if (!['windows-x64', 'cachyos-x64'].includes(target))
-  throw new Error('Usage: node scripts/distribution/build.mjs windows-x64|cachyos-x64');
+if (!['windows-x64', 'ubuntu-x64'].includes(target))
+  throw new Error('Usage: node scripts/distribution/build.mjs windows-x64|ubuntu-x64');
 if (process.arch !== 'x64' || process.platform !== (target === 'windows-x64' ? 'win32' : 'linux'))
   throw new Error('Native x64 build host required');
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
@@ -232,7 +232,7 @@ const manifest = {
     'socat',
     ...(target === 'windows-x64'
       ? ['Windows 11 x64', 'WSL2 (Ubuntu preferred)']
-      : ['native CachyOS x64', 'graphical session', 'pacman']),
+      : ['native Ubuntu 24.04 or 26.04 LTS x64', 'graphical session', 'apt']),
   ],
   checksumAlgorithm: 'SHA256',
   files: await inventory(output),

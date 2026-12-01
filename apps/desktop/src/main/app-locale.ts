@@ -108,10 +108,11 @@ const MAIN_COPY: Record<string, MainCopy> = {
     en: 'Sentry Desktop is running, but the WSL2 execution runtime could not start.',
     bg: 'Sentry Desktop работи, но WSL2 средата за изпълнение не можа да се стартира.',
   },
-  'QA execution is disabled. Native Linux support currently targets CachyOS only.': {
-    en: 'QA execution is disabled. Native Linux support currently targets CachyOS only.',
-    bg: 'Изпълнението на QA е деактивирано. Поддръжката на native Linux в момента е само за CachyOS.',
-  },
+  'QA execution is disabled. Native Linux support currently targets Ubuntu 24.04 LTS and 26.04 LTS only.':
+    {
+      en: 'QA execution is disabled. Native Linux support currently targets Ubuntu 24.04 LTS and 26.04 LTS only.',
+      bg: 'Изпълнението на QA е деактивирано. Поддръжката на native Linux в момента е само за Ubuntu 24.04 LTS и 26.04 LTS.',
+    },
   'QA execution is disabled. See docs/setup/wsl-runtime.md for setup instructions.': {
     en: 'QA execution is disabled. See docs/setup/wsl-runtime.md for setup instructions.',
     bg: 'Изпълнението на QA е деактивирано. Вижте docs/setup/wsl-runtime.md за инструкции за настройка.',

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/setup.sh — ordered idempotent native setup (CachyOS).
+# commands/setup.sh — ordered idempotent native setup (Ubuntu LTS).
 # Safe to rerun: every phase reuses valid state, installs only what is
 # missing, never moves runtime/current until the new deploy validates,
 # and never touches credentials, projects, or unrelated packages.
@@ -23,19 +23,19 @@ cmd_setup() {
   done
   export SENTRY_NON_INTERACTIVE="$noninteractive"
   # Host gate lives here (not in the router) so --list-phases stays
-  # host-independent while every real setup run fails closed off CachyOS.
-  sentry_require_cachyos || return 3
+  # host-independent while every real setup run fails closed on any unsupported host.
+  sentry_require_supported_host || return 3
   local repo="$REPO_ROOT"
   local linux_dir="$repo/scripts/launcher/linux"
   local version="$(sentry_product_version "$repo")"
   local sha="$(sentry_short_sha "$repo")"
   echo ""
-  echo "Sentry v2.0.5 Setup (product $version, CachyOS)"
+  echo "Sentry v2.0.5 Setup (product $version, Ubuntu)"
   sentry_desktop_ensure_stopped "$repo" || return 1
 
-  sentry_section "[1/12] CachyOS host validation"
-  sentry_require_cachyos || return 1
-  sentry_ok "CachyOS host ($(sentry_os_pretty))"
+  sentry_section "[1/12] Ubuntu host validation"
+  sentry_require_supported_host || return 1
+  sentry_ok "Ubuntu host ($(sentry_os_pretty))"
 
   sentry_section "[2/12] Base prerequisites"
   local base_missing=""
@@ -176,10 +176,10 @@ cmd_setup() {
   local glm_ready=0
   if [ "$cc_ready" = "1" ] && [ "$sandbox_ready" = "1" ]; then glm_ready=1; fi
   echo ""
-  echo "Sentry v2.0.5 Setup (CachyOS)"
+  echo "Sentry v2.0.5 Setup (Ubuntu)"
   echo "========================================"
   echo "Host"
-  sentry_ok "CachyOS ($(sentry_os_pretty))"
+  sentry_ok "$(sentry_os_pretty)"
   sentry_ok "Node $node_bin"
   echo "Sentry"
   sentry_ok "Dependencies installed"

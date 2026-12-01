@@ -1,6 +1,6 @@
 /**
  * Native Linux host platform: Electron Desktop -> native Node.js child
- * -> Sentry Linux Runtime. CachyOS only.
+ * -> Sentry Linux Runtime. Ubuntu 24.04/26.04 LTS only.
  *
  * The runtime uses the SAME Linux data layout as WSL (no second
  * filesystem layout): $HOME/.local/share/sentry/runtime/current/….
@@ -14,7 +14,7 @@ import type { RuntimeClient } from '../../runtime/runtime-client.js';
 import type { HostPlatform, HostRuntimeInfo } from '../host-platform.js';
 import {
   detectLinuxDistribution,
-  isCachyOs,
+  isSupportedLinuxHost,
   unsupportedDistroError,
   type LinuxDistributionInfo,
 } from './linux-host-info.js';
@@ -221,7 +221,7 @@ export class NativeLinuxPlatform implements HostPlatform {
   }
 
   async createRuntimeClient(): Promise<RuntimeClient> {
-    const distribution = await this.requireCachyOs();
+    const distribution = await this.requireSupportedHost();
     const node = await this.nodeResolution();
     const runtimeEntry = this.entryResolution();
     return new NativeLinuxRuntimeClient({
@@ -251,7 +251,7 @@ export class NativeLinuxPlatform implements HostPlatform {
   }
 
   async runtimeEnvironmentInfo(): Promise<HostRuntimeInfo> {
-    const distribution = await this.requireCachyOs();
+    const distribution = await this.requireSupportedHost();
     const node = await this.nodeResolution();
     return {
       hostPlatform: 'linux',
@@ -279,11 +279,11 @@ export class NativeLinuxPlatform implements HostPlatform {
     void distro;
     throw toError(
       'DISTRO_SELECTION_UNSUPPORTED',
-      'Distribution selection applies to Windows (WSL) only; native Linux uses the current CachyOS host.',
+      'Distribution selection applies to Windows (WSL) only; native Linux uses the current Ubuntu host.',
     );
   }
 
-  private async requireCachyOs(): Promise<LinuxDistributionInfo> {
+  private async requireSupportedHost(): Promise<LinuxDistributionInfo> {
     if (this.distributionCache === undefined) {
       const detected =
         this.distributionOverride ??
@@ -293,7 +293,7 @@ export class NativeLinuxPlatform implements HostPlatform {
       if (detected === undefined) {
         throw unsupportedDistroError('unknown');
       }
-      if (!isCachyOs(detected)) {
+      if (!isSupportedLinuxHost(detected)) {
         throw unsupportedDistroError(detected.prettyName);
       }
       this.distributionCache = detected;

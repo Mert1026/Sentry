@@ -11,7 +11,8 @@ import {
   versionContains,
   classifyClaudeVersion,
   parseOsRelease,
-  isCachyOsSupported,
+  isSupportedLinuxHost,
+  SUPPORTED_UBUNTU_VERSIONS,
   cachyosPackagesFor,
   setupPhaseNames,
   validateRuntimeHelloLine,
@@ -133,25 +134,33 @@ describe('runtime naming and tool versions', () => {
   });
 
   describe('native os-release decisions', () => {
-    it('accepts the CachyOS fixture, rejects others', async () => {
-      const cachy = parseOsRelease(
-        'NAME="CachyOS Linux"\nPRETTY_NAME="CachyOS"\nID=cachyos\nID_LIKE=arch\n',
+    it('accepts supported Ubuntu LTS fixtures, rejects others', async () => {
+      const noble = parseOsRelease(
+        'NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 24.04.3 LTS"\nID=ubuntu\nID_LIKE=debian\nVERSION_ID="24.04"\n',
       );
-      assert.equal(cachy.id, 'cachyos');
-      assert.equal(cachy.prettyName, 'CachyOS');
-      assert.equal(isCachyOsSupported(cachy), true);
+      assert.equal(noble.id, 'ubuntu');
+      assert.equal(noble.versionId, '24.04');
+      assert.equal(noble.prettyName, 'Ubuntu 24.04.3 LTS');
+      assert.deepEqual(SUPPORTED_UBUNTU_VERSIONS, ['24.04', '26.04']);
+      assert.equal(isSupportedLinuxHost(noble), true);
+      assert.equal(isSupportedLinuxHost(parseOsRelease('ID=ubuntu\nVERSION_ID="26.04"\n')), true);
+      // Interim releases, older LTS releases and a missing VERSION_ID fail closed.
+      assert.equal(isSupportedLinuxHost(parseOsRelease('ID=ubuntu\nVERSION_ID="25.10"\n')), false);
+      assert.equal(isSupportedLinuxHost(parseOsRelease('ID=ubuntu\nVERSION_ID="22.04"\n')), false);
+      assert.equal(isSupportedLinuxHost(parseOsRelease('ID=ubuntu\n')), false);
+      // Derivatives: ID_LIKE=ubuntu is never sufficient.
       assert.equal(
-        isCachyOsSupported(
-          parseOsRelease('ID=ubuntu\nID_LIKE=debian\nPRETTY_NAME="Ubuntu 24.04 LTS"\n'),
+        isSupportedLinuxHost(
+          parseOsRelease('ID=linuxmint\nID_LIKE="ubuntu debian"\nVERSION_ID="22"\n'),
         ),
         false,
       );
       assert.equal(
-        isCachyOsSupported(parseOsRelease('ID=arch\nPRETTY_NAME="Arch Linux"\n')),
+        isSupportedLinuxHost(parseOsRelease('ID=cachyos\nID_LIKE=arch\nPRETTY_NAME="CachyOS"\n')),
         false,
       );
-      assert.equal(isCachyOsSupported(parseOsRelease('')), false);
-      assert.equal(isCachyOsSupported(null), false);
+      assert.equal(isSupportedLinuxHost(parseOsRelease('')), false);
+      assert.equal(isSupportedLinuxHost(null), false);
       assert.deepEqual(cachyosPackagesFor(['git', 'bwrap', 'socat', 'git']), [
         'git',
         'bubblewrap',

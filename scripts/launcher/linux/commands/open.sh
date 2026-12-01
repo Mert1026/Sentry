@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/open.sh — launch Sentry Desktop on CachyOS (detached).
+# commands/open.sh — launch Sentry Desktop on Ubuntu (detached).
 # The Desktop itself still boots the runtime through NativeLinuxRuntimeClient;
 # `open` only starts the Desktop host. Electron single-instance locking
 # prevents duplicates: relaunching focuses the existing window.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-linux-framework.sh — proves the native entrypoint routes help,
-# version, and unknown commands without any host gate or CachyOS machine.
+# version, and unknown commands without any host gate or Ubuntu desktop host.
 # Run: bash scripts/launcher/tests/test-linux-framework.sh   (repo root)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -12,7 +12,7 @@ for cmd in setup open update stop cli status doctor version help; do
   printf '%s\n' "$out" | grep -q "^  $cmd " || fail "help missing command: $cmd"
 done
 case "$out" in
-  *"Native Linux support: CachyOS"*) ;;
+  *"Native Linux support: Ubuntu 24.04 LTS and 26.04 LTS"*) ;;
   *) fail "help missing support boundary" ;;
 esac
 out=$(bash "$REPO/sentry" version) || fail "version exit"

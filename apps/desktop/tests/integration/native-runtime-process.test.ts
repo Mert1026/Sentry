@@ -28,7 +28,7 @@ afterEach(async () => {
 /**
  * Real native runtime process boundary (generic-Linux transport
  * acceptance, NOT a product-support claim): spawns standalone Node on the
- * built runtime entry with piped stdio — no spawn mock, no CachyOS host
+ * built runtime entry with piped stdio — no spawn mock, no Ubuntu desktop host
  * detection (GitHub CI runs Ubuntu), no providers, no keys, no paid calls.
  * Requires the built runtime (`turbo test` builds first); skipped when the
  * entry is absent so direct vitest runs without a build stay green.
@@ -163,7 +163,7 @@ describe.runIf(process.platform === 'linux' && entryExists)('native runtime chil
     try {
       expect(hello.platform).toBe('linux');
       // This transport fixture also runs on WSL. The explicit launcher does
-      // not turn its child into a native host or prove CachyOS acceptance.
+      // not turn its child into a native host or prove native Ubuntu acceptance.
       expect(hello.isWsl).toBe(
         Boolean(process.env['WSL_DISTRO_NAME'] || process.env['WSL_INTEROP']),
       );

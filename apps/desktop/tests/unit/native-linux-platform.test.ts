@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHostPlatform } from '../../src/main/platform/create-host-platform.js';
 import {
   detectLinuxDistribution,
-  isCachyOs,
+  isSupportedLinuxHost,
   parseOsRelease,
 } from '../../src/main/platform/linux/linux-host-info.js';
 import { NativeLinuxPlatform } from '../../src/main/platform/linux/native-linux-platform.js';
@@ -16,19 +16,44 @@ import {
   resolveNativeRuntimeEntry,
 } from '../../src/main/platform/linux/native-linux-platform.js';
 
+const SUPPORTED_RELEASE = [
+  'NAME="Ubuntu"',
+  'PRETTY_NAME="Ubuntu 24.04.3 LTS"',
+  'ID=ubuntu',
+  'ID_LIKE=debian',
+  'VERSION_ID="24.04"',
+  'VERSION_CODENAME=noble',
+].join('\n');
+
+const NEXT_LTS_RELEASE = [
+  'NAME="Ubuntu"',
+  'PRETTY_NAME="Ubuntu 26.04 LTS"',
+  'ID=ubuntu',
+  'ID_LIKE=debian',
+  'VERSION_ID="26.04"',
+].join('\n');
+
+const INTERIM_UBUNTU_RELEASE = [
+  'NAME="Ubuntu"',
+  'PRETTY_NAME="Ubuntu 25.10"',
+  'ID=ubuntu',
+  'ID_LIKE=debian',
+  'VERSION_ID="25.10"',
+].join('\n');
+
+const MINT_RELEASE = [
+  'NAME="Linux Mint"',
+  'PRETTY_NAME="Linux Mint 22"',
+  'ID=linuxmint',
+  'ID_LIKE="ubuntu debian"',
+  'VERSION_ID="22"',
+].join('\n');
+
 const CACHYOS_RELEASE = [
   'NAME="CachyOS Linux"',
   'PRETTY_NAME="CachyOS"',
   'ID=cachyos',
   'ID_LIKE=arch',
-  'VERSION="251210"',
-].join('\n');
-
-const UBUNTU_RELEASE = [
-  'NAME="Ubuntu"',
-  'PRETTY_NAME="Ubuntu 24.04 LTS"',
-  'ID=ubuntu',
-  'ID_LIKE=debian',
 ].join('\n');
 
 const ARCH_RELEASE = [
@@ -38,33 +63,38 @@ const ARCH_RELEASE = [
   'BUILD_ID=rolling',
 ].join('\n');
 
-const CACHYOS_ENV = {
+const SUPPORTED_ENV = {
   PATH: '/usr/bin:/bin',
   HOME: '/home/test',
   SENTRY_RUNTIME_ENTRY: '/home/test/runtime/host.js',
 };
 
-function cachyOsPlatform(extra: Record<string, string> = {}): NativeLinuxPlatform {
+function supportedPlatform(extra: Record<string, string> = {}): NativeLinuxPlatform {
   return new NativeLinuxPlatform({
-    env: { ...CACHYOS_ENV, ...extra },
+    env: { ...SUPPORTED_ENV, ...extra },
     nodeExecutable: process.execPath,
-    readOsRelease: () => Promise.resolve(CACHYOS_RELEASE),
+    readOsRelease: () => Promise.resolve(SUPPORTED_RELEASE),
   });
 }
 
 describe('linux host detection', () => {
-  it('parses CachyOS os-release facts', () => {
-    const info = parseOsRelease(CACHYOS_RELEASE);
-    expect(info.id).toBe('cachyos');
-    expect(info.idLike).toBe('arch');
-    expect(info.prettyName).toBe('CachyOS');
-    expect(isCachyOs(info)).toBe(true);
+  it('parses Ubuntu LTS os-release facts', () => {
+    const info = parseOsRelease(SUPPORTED_RELEASE);
+    expect(info.id).toBe('ubuntu');
+    expect(info.idLike).toBe('debian');
+    expect(info.versionId).toBe('24.04');
+    expect(info.prettyName).toBe('Ubuntu 24.04.3 LTS');
+    expect(isSupportedLinuxHost(info)).toBe(true);
+    expect(isSupportedLinuxHost(parseOsRelease(NEXT_LTS_RELEASE))).toBe(true);
   });
 
-  it('rejects Ubuntu and generic Arch as non-CachyOS', () => {
-    expect(isCachyOs(parseOsRelease(UBUNTU_RELEASE))).toBe(false);
-    expect(isCachyOs(parseOsRelease(ARCH_RELEASE))).toBe(false);
-    expect(isCachyOs(undefined)).toBe(false);
+  it('rejects interim Ubuntu, derivatives and other distributions', () => {
+    expect(isSupportedLinuxHost(parseOsRelease(INTERIM_UBUNTU_RELEASE))).toBe(false);
+    expect(isSupportedLinuxHost(parseOsRelease('ID=ubuntu\nPRETTY_NAME="Ubuntu"'))).toBe(false);
+    expect(isSupportedLinuxHost(parseOsRelease(MINT_RELEASE))).toBe(false);
+    expect(isSupportedLinuxHost(parseOsRelease(CACHYOS_RELEASE))).toBe(false);
+    expect(isSupportedLinuxHost(parseOsRelease(ARCH_RELEASE))).toBe(false);
+    expect(isSupportedLinuxHost(undefined)).toBe(false);
   });
 
   it('returns undefined when os-release is unreadable or empty', async () => {
@@ -73,8 +103,8 @@ describe('linux host detection', () => {
     ).resolves.toBeUndefined();
     await expect(detectLinuxDistribution(() => Promise.resolve('   \n'))).resolves.toBeUndefined();
     await expect(
-      detectLinuxDistribution(() => Promise.resolve(CACHYOS_RELEASE)),
-    ).resolves.toMatchObject({ id: 'cachyos' });
+      detectLinuxDistribution(() => Promise.resolve(SUPPORTED_RELEASE)),
+    ).resolves.toMatchObject({ id: 'ubuntu', versionId: '24.04' });
   });
 });
 
@@ -184,21 +214,21 @@ describe('native node resolution', () => {
 });
 
 describe('native linux platform', () => {
-  it('routes linux + CachyOS to the native platform', async () => {
+  it('routes linux + Ubuntu 24.04 LTS to the native platform', async () => {
     const host = await createHostPlatform({
       platform: 'linux',
-      readOsRelease: () => Promise.resolve(CACHYOS_RELEASE),
+      readOsRelease: () => Promise.resolve(SUPPORTED_RELEASE),
     });
     expect(host).toBeInstanceOf(NativeLinuxPlatform);
     expect(host.hostKind).toBe('linux');
     expect(host.executionMode).toBe('native-linux');
   });
 
-  it('rejects Ubuntu with LINUX_DISTRO_UNSUPPORTED', async () => {
+  it('rejects an interim Ubuntu release with LINUX_DISTRO_UNSUPPORTED', async () => {
     await expect(
       createHostPlatform({
         platform: 'linux',
-        readOsRelease: () => Promise.resolve(UBUNTU_RELEASE),
+        readOsRelease: () => Promise.resolve(INTERIM_UBUNTU_RELEASE),
       }),
     ).rejects.toMatchObject({ code: 'LINUX_DISTRO_UNSUPPORTED' });
   });
@@ -216,17 +246,17 @@ describe('native linux platform', () => {
     }).catch((error: unknown) => error);
     expect(failure).toMatchObject({ code: 'LINUX_DISTRO_UNSUPPORTED' });
     if (!(failure instanceof Error)) throw new Error('expected an Error');
-    expect(failure.message).toContain('CachyOS only');
+    expect(failure.message).toContain('Ubuntu 24.04 LTS and 26.04 LTS only');
   });
 
   it('passes native source paths through, including /mnt', async () => {
-    const host = cachyOsPlatform();
+    const host = supportedPlatform();
     await expect(host.prepareSourcePath('/home/test/repo')).resolves.toBe('/home/test/repo');
     await expect(host.prepareSourcePath('/mnt/storage/repo')).resolves.toBe('/mnt/storage/repo');
   });
 
   it('fails closed on Windows-style and relative source paths', async () => {
-    const host = cachyOsPlatform();
+    const host = supportedPlatform();
     await expect(host.prepareSourcePath('C:\\repo')).rejects.toMatchObject({
       code: 'INVALID_SOURCE_PATH',
     });
@@ -236,32 +266,32 @@ describe('native linux platform', () => {
   });
 
   it('reports normalized native host info instead of distros', async () => {
-    const host = cachyOsPlatform();
+    const host = supportedPlatform();
     await expect(host.runtimeDistros()).resolves.toMatchObject({
       distros: [],
       preferred: null,
       selected: null,
       hostPlatform: 'linux',
       executionMode: 'native-linux',
-      distribution: { id: 'cachyos', prettyName: 'CachyOS' },
+      distribution: { id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' },
     });
     const info = await host.runtimeEnvironmentInfo();
-    expect(info.distribution).toEqual({ id: 'cachyos', prettyName: 'CachyOS' });
+    expect(info.distribution).toEqual({ id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' });
     expect(info.runtimeEntry).toBe('/home/test/runtime/host.js');
   });
 
   it('rejects distro selection as a typed unsupported operation', async () => {
-    const host = cachyOsPlatform();
+    const host = supportedPlatform();
     await expect(host.runtimeSelectDistro('Ubuntu')).rejects.toMatchObject({
       code: 'DISTRO_SELECTION_UNSUPPORTED',
     });
   });
 
   it('creates a native client bound to the resolved node and entry', async () => {
-    const host = cachyOsPlatform();
+    const host = supportedPlatform();
     const client = await host.createRuntimeClient();
     expect(client.status).toMatchObject({ hostPlatform: 'linux', executionMode: 'native-linux' });
-    expect(client.status.distribution).toEqual({ id: 'cachyos', prettyName: 'CachyOS' });
+    expect(client.status.distribution).toEqual({ id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' });
     await client.stop();
   });
 });

@@ -14,13 +14,13 @@ describe('runtime host view', () => {
     expect(view.distroLabel).toBe('Ubuntu');
   });
 
-  it('hides the selector and shows CachyOS on native Linux', () => {
+  it('hides the selector and shows Ubuntu on native Linux', () => {
     const view = deriveRuntimeHostView(
       {
         connected: true,
         hostPlatform: 'linux',
         executionMode: 'native-linux',
-        distribution: { id: 'cachyos', prettyName: 'CachyOS' },
+        distribution: { id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' },
       },
       {
         distros: [],
@@ -28,14 +28,14 @@ describe('runtime host view', () => {
         selected: null,
         hostPlatform: 'linux',
         executionMode: 'native-linux',
-        distribution: { id: 'cachyos', prettyName: 'CachyOS' },
+        distribution: { id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' },
       },
     );
     expect(view.kind).toBe('linux');
     expect(view.showDistroSelector).toBe(false);
-    expect(view.hostLabel).toBe('CachyOS');
+    expect(view.hostLabel).toBe('Ubuntu 24.04.3 LTS');
     expect(view.executionLabel).toBe('Native Linux');
-    expect(view.distroLabel).toBe('CachyOS');
+    expect(view.distroLabel).toBe('Ubuntu 24.04.3 LTS');
   });
 
   it('reads the native signal from the distros payload alone', () => {
@@ -44,7 +44,7 @@ describe('runtime host view', () => {
       preferred: null,
       selected: null,
       executionMode: 'native-linux',
-      distribution: { id: 'cachyos', prettyName: 'CachyOS' },
+      distribution: { id: 'ubuntu', prettyName: 'Ubuntu 24.04.3 LTS' },
     });
     expect(view.kind).toBe('linux');
     expect(view.showDistroSelector).toBe(false);

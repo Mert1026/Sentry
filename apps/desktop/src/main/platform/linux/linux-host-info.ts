@@ -1,25 +1,33 @@
 /**
  * Read-only native Linux host detection (Electron main).
  *
- * Native Desktop startup is supported on CachyOS only: ID=cachyos in
- * /etc/os-release. Every other Linux distribution fails closed with
- * LINUX_DISTRO_UNSUPPORTED — including Arch/Ubuntu/Fedora, even though
- * the runtime itself might technically execute there. GitHub Actions
- * ubuntu-latest jobs therefore prove only that generic Linux code
- * compiles and tests; they never imply Ubuntu support.
+ * Native Desktop startup is supported on Ubuntu LTS only: ID=ubuntu with a
+ * VERSION_ID in SUPPORTED_UBUNTU_VERSIONS (/etc/os-release). Every other
+ * host fails closed with LINUX_DISTRO_UNSUPPORTED, including Ubuntu
+ * derivatives (ID_LIKE=ubuntu is never sufficient) and non-LTS releases.
+ * The same rule lives in scripts/launcher/linux/lib/host-gate.sh and
+ * scripts/launcher/launcher-logic.mjs.
  */
 
 export interface LinuxDistributionInfo {
-  /** Lower-cased ID field (e.g. 'cachyos'). */
+  /** Lower-cased ID field (e.g. 'ubuntu'). */
   readonly id: string;
   /** Lower-cased ID_LIKE field, when present. */
   readonly idLike?: string | undefined;
+  /** VERSION_ID field (e.g. '24.04'), when present. */
+  readonly versionId?: string | undefined;
   /** Human-readable PRETTY_NAME (or NAME) for diagnostics. */
   readonly prettyName: string;
 }
 
 /** The only native Linux distribution Sentry Desktop supports. */
-export const CACHYOS_DISTRIBUTION_ID = 'cachyos';
+export const SUPPORTED_DISTRIBUTION_ID = 'ubuntu';
+
+/** Ubuntu LTS releases Sentry Desktop supports natively. */
+export const SUPPORTED_UBUNTU_VERSIONS: readonly string[] = ['24.04', '26.04'];
+
+/** Human-readable support statement shared by errors and the fatal screen. */
+export const SUPPORTED_HOST_LABEL = 'Ubuntu 24.04 LTS and 26.04 LTS';
 
 /** Parse /etc/os-release content (KEY=value, optionally quoted). */
 export function parseOsRelease(content: string): LinuxDistributionInfo {
@@ -34,8 +42,14 @@ export function parseOsRelease(content: string): LinuxDistributionInfo {
   }
   const id = (fields.get('ID') ?? '').toLowerCase();
   const idLike = fields.get('ID_LIKE')?.toLowerCase();
+  const versionId = fields.get('VERSION_ID');
   const prettyName = fields.get('PRETTY_NAME') ?? fields.get('NAME') ?? id;
-  return { id, ...(idLike === undefined ? {} : { idLike }), prettyName };
+  return {
+    id,
+    ...(idLike === undefined ? {} : { idLike }),
+    ...(versionId === undefined ? {} : { versionId }),
+    prettyName,
+  };
 }
 
 /** Read /etc/os-release; undefined when unreadable (not a Linux host). */
@@ -50,7 +64,7 @@ export async function readOsReleaseFile(): Promise<string | undefined> {
 
 /**
  * Detect the native Linux distribution. Returns undefined when the host
- * facts cannot be read; callers fail closed (never assume CachyOS).
+ * facts cannot be read; callers fail closed (never assume support).
  */
 export async function detectLinuxDistribution(
   readOsRelease: () => Promise<string | undefined> = readOsReleaseFile,
@@ -62,14 +76,24 @@ export async function detectLinuxDistribution(
   return info;
 }
 
-/** True only for CachyOS — the single supported native distribution. */
-export function isCachyOs(info: LinuxDistributionInfo | undefined): boolean {
-  return info?.id === CACHYOS_DISTRIBUTION_ID;
+/** True only for a supported Ubuntu LTS release. */
+export function isSupportedLinuxHost(info: LinuxDistributionInfo | undefined): boolean {
+  return (
+    info?.id === SUPPORTED_DISTRIBUTION_ID &&
+    info.versionId !== undefined &&
+    SUPPORTED_UBUNTU_VERSIONS.includes(info.versionId)
+  );
 }
 
 export function unsupportedDistroError(prettyName: string): Error {
   return Object.assign(
-    new Error('Native Linux support currently targets CachyOS only. Detected: ' + prettyName + '.'),
+    new Error(
+      'Native Linux support currently targets ' +
+        SUPPORTED_HOST_LABEL +
+        ' only. Detected: ' +
+        prettyName +
+        '.',
+    ),
     { code: 'LINUX_DISTRO_UNSUPPORTED' },
   );
 }

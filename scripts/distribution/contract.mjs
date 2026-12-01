@@ -79,7 +79,7 @@ export async function validate(root) {
   const manifest = JSON.parse(await readFile(join(root, 'distribution.json'), 'utf8'));
   parseIdentity(manifest);
   if (
-    !['windows-x64', 'cachyos-x64'].includes(manifest.targetPlatform) ||
+    !['windows-x64', 'ubuntu-x64'].includes(manifest.targetPlatform) ||
     manifest.artifactType !== 'versioned-archive' ||
     !manifest.files ||
     !manifest.buildPlatform ||

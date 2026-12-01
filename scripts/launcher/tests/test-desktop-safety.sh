@@ -14,7 +14,7 @@ sentry_desktop_running() { return 0; }
 sentry_desktop_stop_graceful() { return 1; }
 sentry_seed_node_env() { :; }
 sentry_fail() { echo "$*"; }
-sentry_require_cachyos() { return 0; }
+sentry_require_supported_host() { return 0; }
 sentry_product_version() { echo 0.1.0-beta.1; }
 sentry_short_sha() { echo old; }
 sentry_section() { echo MUTATION >> "$T/mutations"; }

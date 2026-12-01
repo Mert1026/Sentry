@@ -14,7 +14,7 @@ command -v node >/dev/null || { echo 'Standalone Linux Node >=22 required; see I
 node "$ROOT/scripts/distribution/verify.mjs" "$ROOT" >/dev/null
 if [ "$COMMAND" = version ]; then cat "$ROOT/build-identity.json"; exit 0; fi
 . "$ROOT/scripts/launcher/linux/lib/host-gate.sh"
-sentry_require_cachyos
+sentry_require_supported_host
 [ "$(uname -m)" = x86_64 ] || { echo 'x64 required' >&2; exit 1; }
 release_stop() {
   command -v timeout >/dev/null || { echo 'GNU timeout (coreutils) required; maintenance refused. Repair prerequisites and retry stop.' >&2; return 1; }

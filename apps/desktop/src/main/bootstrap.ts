@@ -51,7 +51,7 @@ function userDataDir(): string {
  * Production boot order:
  * credentials -> host platform -> runtime client -> handshake -> configure ->
  * awaited recovery (inside runtime) -> service. No RunCoordinator on any host.
- * Windows resolves a WSL distro; native Linux requires CachyOS.
+ * Windows resolves a WSL distro; native Linux requires Ubuntu 24.04/26.04 LTS.
  */
 export async function bootstrapDesktop(dataRootOverride?: string): Promise<BootstrappedDesktop> {
   const recoveryWarnings: string[] = [];
@@ -120,7 +120,7 @@ export async function bootstrapDesktop(dataRootOverride?: string): Promise<Boots
           (info.runtimeEntry === undefined ? '' : ' entry=' + info.runtimeEntry) +
           ']';
     // Structured host identity survives the wrap so the fatal screen can
-    // show native Linux guidance on CachyOS instead of WSL instructions.
+    // show native Linux guidance on Ubuntu instead of WSL instructions.
     throw Object.assign(
       new Error(
         message +

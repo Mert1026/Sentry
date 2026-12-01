@@ -29,10 +29,9 @@ describe('boot failure classification', () => {
     expect(classified.kind).toBe('native-runtime-offline');
     const copy = fatalScreenCopy(classified.kind);
     expect(copy.intro).toContain('native Linux');
-    expect(copy.help).toContain('CachyOS');
+    expect(copy.help).toContain('Ubuntu 24.04 LTS and 26.04 LTS');
     expect(copy.help).not.toContain('wsl');
     expect(copy.help).not.toContain('WSL');
-    expect(copy.help).not.toContain('Ubuntu');
     expect(copy.help).not.toContain('wsl --install');
   });
 
@@ -46,7 +45,9 @@ describe('boot failure classification', () => {
 
   it('routes distro rejection to the native host failure', () => {
     const failure = Object.assign(
-      new Error('Native Linux support currently targets CachyOS only. Detected: Ubuntu.'),
+      new Error(
+        'Native Linux support currently targets Ubuntu 24.04 LTS and 26.04 LTS only. Detected: Fedora Linux 43.',
+      ),
       { code: 'LINUX_DISTRO_UNSUPPORTED' },
     );
     expect(classifyBootFailure(failure).kind).toBe('native-runtime-offline');
@@ -70,7 +71,7 @@ describe('boot failure classification', () => {
     const native = fatalScreenCopy('native-runtime-offline', 'bg');
     expect(native.title).not.toContain('runtime offline');
     expect(native.intro).toContain('native Linux');
-    expect(native.help).toContain('CachyOS');
+    expect(native.help).toContain('Ubuntu 24.04 LTS');
     const wsl = fatalScreenCopy('wsl-runtime-offline', 'bg');
     expect(wsl.intro).toContain('WSL2');
     expect(wsl.help).toContain('wsl-runtime.md');
