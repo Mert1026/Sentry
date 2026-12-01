@@ -14,6 +14,9 @@ import {
   isSupportedLinuxHost,
   SUPPORTED_UBUNTU_VERSIONS,
   cachyosPackagesFor,
+  ubuntuPackagesFor,
+  UBUNTU_PACKAGES,
+  UBUNTU_SETUP_CAPABILITIES,
   setupPhaseNames,
   validateRuntimeHelloLine,
   CACHYOS_PACKAGES,
@@ -161,6 +164,30 @@ describe('runtime naming and tool versions', () => {
       );
       assert.equal(isSupportedLinuxHost(parseOsRelease('')), false);
       assert.equal(isSupportedLinuxHost(null), false);
+      assert.deepEqual(ubuntuPackagesFor(['git', 'bwrap', 'socat', 'git', 'node']), [
+        'git',
+        'bubblewrap',
+        'socat',
+        'nodejs',
+      ]);
+      assert.deepEqual(ubuntuPackagesFor(['nope']), []);
+      assert.deepEqual(Object.keys(UBUNTU_PACKAGES).sort(), [
+        'bwrap',
+        'ca-certificates',
+        'curl',
+        'git',
+        'node',
+        'npm',
+        'socat',
+      ]);
+      // Node has its own setup phase (Ubuntu 24.04 ships Node 18).
+      assert.deepEqual(UBUNTU_SETUP_CAPABILITIES, [
+        'git',
+        'curl',
+        'ca-certificates',
+        'bwrap',
+        'socat',
+      ]);
       assert.deepEqual(cachyosPackagesFor(['git', 'bwrap', 'socat', 'git']), [
         'git',
         'bubblewrap',

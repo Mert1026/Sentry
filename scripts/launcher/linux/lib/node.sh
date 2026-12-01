@@ -71,8 +71,9 @@ sentry_node_resolve() {
   return 0
 }
 
-# Ensure phase: reuse valid Node, else remediate via the CachyOS adapter.
-# Prints SENTRY_NODE_RESOLVED=<abs path> on success.
+# Ensure phase: reuse valid Node, else print the Ubuntu adapter's install
+# command (setup offers to run it). Prints SENTRY_NODE_RESOLVED=<abs path>
+# on success.
 sentry_ensure_node() {
   local candidate="$(sentry_node_candidate)"
   local resolved="$(sentry_node_resolve "$candidate")"
@@ -88,8 +89,10 @@ sentry_ensure_node() {
   else
     echo "  [X] No standalone Node.js executable found ($candidate)"
   fi
-  echo "  Install on CachyOS, then rerun: sentry setup"
-  echo "    sudo pacman -S --needed nodejs npm"
+  echo "  Install Node.js 22 or newer, then rerun: sentry setup"
+  if declare -F sentry_ubuntu_node_install_cmd >/dev/null; then
+    echo "    $(sentry_ubuntu_node_install_cmd)"
+  fi
   return 1
 }
 

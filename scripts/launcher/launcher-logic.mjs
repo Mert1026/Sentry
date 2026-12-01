@@ -129,9 +129,10 @@ export function versionContains(output, version) {
  * Native Linux decisions. Pure and testable; the bash launcher implements
  * the effects. os-release parsing and the supported-host rule mirror
  * scripts/launcher/linux/lib/host-gate.sh and
- * apps/desktop/src/main/platform/linux/linux-host-info.ts; the package table mirrors
- * scripts/launcher/linux/distros/cachyos.sh. Both sides cross-check the
- * table in scripts/launcher/tests/test-package-map-sync.sh.
+ * apps/desktop/src/main/platform/linux/linux-host-info.ts; the package tables
+ * mirror scripts/launcher/linux/distros/ubuntu.sh (the supported adapter) and
+ * distros/cachyos.sh (kept, not released). Both sides cross-check the tables in
+ * scripts/launcher/tests/test-package-map-sync.sh.
  */
 
 /** Parse /etc/os-release content into { id, idLike, versionId, prettyName }. */
@@ -169,6 +170,35 @@ export function isSupportedLinuxHost(osRelease) {
     osRelease.id === 'ubuntu' &&
     SUPPORTED_UBUNTU_VERSIONS.includes(osRelease.versionId)
   );
+}
+
+/**
+ * Ubuntu (apt) package names for Sentry's Linux prerequisites, keyed by the
+ * executable (or capability) the checks probe. Node is mapped for
+ * completeness, but setup installs Node >= 22 in its own phase because
+ * Ubuntu 24.04 ships Node 18.
+ */
+export const UBUNTU_PACKAGES = {
+  git: 'git',
+  curl: 'curl',
+  'ca-certificates': 'ca-certificates',
+  node: 'nodejs',
+  npm: 'npm',
+  bwrap: 'bubblewrap',
+  socat: 'socat',
+};
+
+/** Capabilities the Ubuntu system-packages phase checks (no Node: own phase). */
+export const UBUNTU_SETUP_CAPABILITIES = ['git', 'curl', 'ca-certificates', 'bwrap', 'socat'];
+
+/** Map missing executables/capabilities to apt package names. */
+export function ubuntuPackagesFor(missing) {
+  const pkgs = [];
+  for (const name of missing || []) {
+    const pkg = UBUNTU_PACKAGES[name];
+    if (pkg && !pkgs.includes(pkg)) pkgs.push(pkg);
+  }
+  return pkgs;
 }
 
 /**

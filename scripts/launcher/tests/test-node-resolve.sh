@@ -8,6 +8,7 @@ REPO=$(cd "$HERE/../../.." && pwd)
 fail() { echo "NODERESOLVE-FAIL: $1"; exit 1; }
 . "$REPO/scripts/launcher/linux/lib/common.sh"
 . "$REPO/scripts/launcher/linux/lib/node.sh"
+. "$REPO/scripts/launcher/linux/distros/ubuntu.sh"
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/oldbin" "$T/emptybin" "$T/newbin"
@@ -18,7 +19,7 @@ chmod +x "$T/newbin/node"
 # Old node fails closed with remediation (never silently accepted).
 out=$(PATH="$T/oldbin" SENTRY_NODE_BINARY="" sentry_ensure_node 2>&1 || true)
 case "$out" in
-  *"too old"*"sudo pacman -S --needed nodejs npm"*) ;;
+  *"too old"*"Install Node.js 22 or newer"*"deb.nodesource.com/setup_22.x"*) ;;
   *) fail "old node not rejected with remediation: [$out]" ;;
 esac
 if PATH="$T/oldbin" SENTRY_NODE_BINARY="" sentry_ensure_node >/dev/null 2>&1; then

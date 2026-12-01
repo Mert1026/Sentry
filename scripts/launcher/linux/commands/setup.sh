@@ -42,30 +42,36 @@ cmd_setup() {
   base_missing=$(bash "$linux_dir/check-base.sh" | sed -n 's/^MISS-//p' | tr '\n' ' ')
   if [ -n "$(printf '%s' "$base_missing" | tr -d ' ')" ]; then
     sentry_fail "Base Linux utilities missing:$base_missing"
-    echo "  These come from standard CachyOS core packages; repair the environment, then rerun setup."
+    echo "  These come from standard Ubuntu packages (coreutils, findutils, grep, sed); repair the environment, then rerun setup."
     return 1
   fi
   sentry_ok "Base Linux utilities (bash, find, readlink, timeout, grep, sed)"
 
   sentry_section "[3/12] System packages"
-  local missing_pkgs="$(sentry_cachyos_missing "${SENTRY_CACHYOS_CAPABILITIES[@]}")"
+  local missing_pkgs="$(sentry_ubuntu_missing "${SENTRY_UBUNTU_CAPABILITIES[@]}")"
   if [ -n "$missing_pkgs" ]; then
-    echo "  Installing missing CachyOS packages (pacman only, nothing removed)..."
+    echo "  Installing missing Ubuntu packages (apt only, nothing removed)..."
     # shellcheck disable=SC2086
-    if ! sentry_cachyos_install $missing_pkgs; then return 1; fi
-    missing_pkgs="$(sentry_cachyos_missing "${SENTRY_CACHYOS_CAPABILITIES[@]}")"
+    if ! sentry_ubuntu_install $missing_pkgs; then return 1; fi
+    missing_pkgs="$(sentry_ubuntu_missing "${SENTRY_UBUNTU_CAPABILITIES[@]}")"
     if [ -n "$missing_pkgs" ]; then
       sentry_fail "Still missing after install:$missing_pkgs"
       return 1
     fi
-    sentry_ok "CachyOS packages installed and verified"
+    sentry_ok "Ubuntu packages installed and verified"
   else
-    sentry_ok "CachyOS packages (git, curl, ca-certificates, nodejs, npm, bubblewrap, socat)"
+    sentry_ok "Ubuntu packages (git, curl, ca-certificates, bubblewrap, socat)"
   fi
 
   sentry_section "[4/12] Node"
   local node_line=""
-  node_line=$(sentry_ensure_node) || { printf '%s\n' "$node_line"; return 1; }
+  if ! node_line=$(sentry_ensure_node); then
+    printf '%s\n' "$node_line"
+    # Offer the install only for the PATH node; an explicit
+    # SENTRY_NODE_BINARY is the person's choice and is never replaced.
+    if [ -n "${SENTRY_NODE_BINARY:-}" ] || ! sentry_ubuntu_install_node; then return 1; fi
+    node_line=$(sentry_ensure_node) || { printf '%s\n' "$node_line"; return 1; }
+  fi
   printf '%s\n' "$node_line"
   local node_bin="$(printf '%s\n' "$node_line" | sed -n 's/^SENTRY_NODE_RESOLVED=//p' | head -n 1)"
   if [ -z "$node_bin" ]; then sentry_fail "Node resolution produced no executable."; return 1; fi
@@ -89,7 +95,7 @@ cmd_setup() {
     SYSTEMD_BIN_MISSING)
       sentry_fail "systemd executables are absent."
       echo "  Install systemd, then rerun: sentry setup"
-      echo "    sudo pacman -S --needed systemd"
+      echo "    sudo apt-get install -y systemd"
       return 1
       ;;
     *)

@@ -3,6 +3,15 @@
 # Never prints secrets: versions/paths/presence only. Exit 1 on any FAIL.
 set -u
 
+# Node >= 22 install hint from the Ubuntu adapter (generic when unloaded).
+sentry_doctor_node_hint() {
+  if declare -F sentry_ubuntu_node_install_cmd >/dev/null; then
+    sentry_ubuntu_node_install_cmd
+  else
+    printf '%s\n' "install Node.js 22 or newer, then rerun: sentry setup"
+  fi
+}
+
 cmd_doctor() {
   local repo="$REPO_ROOT"
   local linux_dir="$repo/scripts/launcher/linux"
@@ -45,10 +54,10 @@ cmd_doctor() {
     if [ -n "$nmajor" ] && [ "$nmajor" -ge 22 ]; then
       doctor_add "Node" PASS "$nver ($node_bin)"
     else
-      doctor_add "Node" FAIL "$nver (< 22): sudo pacman -S --needed nodejs npm"
+      doctor_add "Node" FAIL "$nver (< 22): $(sentry_doctor_node_hint)"
     fi
   else
-    doctor_add "Node" FAIL "missing: sudo pacman -S --needed nodejs npm"
+    doctor_add "Node" FAIL "missing: $(sentry_doctor_node_hint)"
   fi
   local entry="$HOME/.local/share/sentry/runtime/current/apps/runtime/dist/host.js"
   if [ -f "$entry" ]; then
@@ -80,12 +89,12 @@ cmd_doctor() {
     if printf '%s\n' "$sandbox_out" | grep -q '^HAVE-socat$'; then
       doctor_add "socat" PASS "$(printf '%s\n' "$sandbox_out" | grep '^SOCAT_VERSION=' | head -n 1)"
     else
-      doctor_add "socat" FAIL "not installed (GLM sandbox requires it): sudo pacman -S --needed socat"
+      doctor_add "socat" FAIL "not installed (GLM sandbox requires it): sudo apt-get install -y socat"
     fi
     if printf '%s\n' "$sandbox_out" | grep -q '^HAVE-bubblewrap$'; then
       doctor_add "bubblewrap" PASS "$(printf '%s\n' "$sandbox_out" | grep '^BWRAP_VERSION=' | head -n 1)"
     else
-      doctor_add "bubblewrap" FAIL "not installed (GLM sandbox requires it): sudo pacman -S --needed bubblewrap"
+      doctor_add "bubblewrap" FAIL "not installed (GLM sandbox requires it): sudo apt-get install -y bubblewrap"
     fi
     if printf '%s\n' "$sandbox_out" | grep -q '^SANDBOX_INIT_OK$'; then
       doctor_add "Sandbox init" PASS "bubblewrap smoke passed (no model contact)"
