@@ -47,19 +47,58 @@ else
 fi
 echo ""
 echo "systemd user units (how Sentry starts each agent run)"
-if command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
-  run_check "unit: PrivateNetwork" systemd-run --user --quiet --wait --collect -p PrivateNetwork=yes /bin/true
-  run_check "unit: ProtectHome=tmpfs" systemd-run --user --quiet --wait --collect -p ProtectHome=tmpfs /bin/true
-  run_check "unit: TemporaryFileSystem=/" systemd-run --user --quiet --wait --collect \
-    -p TemporaryFileSystem=/ -p BindReadOnlyPaths=/usr -p BindReadOnlyPaths=/lib \
-    -p BindReadOnlyPaths=/lib64 -p BindReadOnlyPaths=/bin /bin/true
-  if command -v bwrap >/dev/null 2>&1; then
-    run_check "unit: bwrap smoke inside" systemd-run --user --quiet --wait --collect \
-      -p ProtectHome=tmpfs -p PrivateNetwork=yes "$(command -v bwrap)" --dev-bind / / --proc /proc /bin/true
+PROBE_ID="$$-$(date +%s)"
+PROBE_N=0
+# Run a transient user unit; on failure show systemd-run's own message and
+# the unit's last journal lines, which carry the real reason (e.g. 226/NAMESPACE).
+run_unit() {
+  local name="$1"
+  shift
+  PROBE_N=$((PROBE_N + 1))
+  local unit="sentry-probe-$PROBE_ID-$PROBE_N"
+  local out=""
+  if out=$(timeout 60 systemd-run --user --wait --collect --unit="$unit" "$@" 2>&1); then
+    result "$name" "PASS"
+  else
+    result "$name" "FAIL"
+    printf '%s\n' "$out" | grep -v '^Running as unit\|^Finished with result: success' | sed 's/^/    | /' | head -n 6
+    journalctl --user -u "$unit" -n 6 --no-pager -o cat 2>/dev/null | sed 's/^/    journal: /'
   fi
+}
+if command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  manager_pid="$(pgrep -u "$(id -u)" -x systemd 2>/dev/null | head -n 1)"
+  result "user manager AppArmor label" "$(cat "/proc/${manager_pid:-0}/attr/apparmor/current" 2>/dev/null || cat "/proc/${manager_pid:-0}/attr/current" 2>/dev/null || echo unknown)"
+  run_unit "unit: PrivateNetwork" -p PrivateNetwork=yes /bin/true
+  run_unit "unit: ProtectHome=tmpfs" -p ProtectHome=tmpfs /bin/true
+  run_unit "unit: TemporaryFileSystem=/ only" -p TemporaryFileSystem=/ -p BindReadOnlyPaths=/usr /usr/bin/true
+  # The exact property set Sentry uses for every agent run
+  # (packages/run-engine/src/sandbox.ts), with a throwaway workspace.
+  work="$HOME/.cache/sentry-probe-$PROBE_ID"
+  mkdir -p "$work/ws" "$work/home" "$work/tmp"
+  sentry_props=(
+    -p TemporaryFileSystem=/ -p ProtectHome=tmpfs -p PrivateNetwork=yes -p NoNewPrivileges=yes
+    -p KillMode=control-group -p ProtectControlGroups=yes -p ProtectKernelTunables=yes
+    -p ProtectKernelModules=yes -p RestrictSUIDSGID=yes -p "WorkingDirectory=$work/ws"
+    -p "ReadWritePaths=$work/ws" -p "ReadWritePaths=$work/home" -p "ReadWritePaths=$work/tmp"
+    -p "BindPaths=$work/ws" -p "BindPaths=$work/home" -p "BindPaths=$work/tmp"
+    -p "Environment=HOME=$work/home" -p "Environment=TMPDIR=$work/tmp"
+  )
+  for system_dir in /usr/bin /usr/lib /usr/share /bin /lib /lib64; do
+    sentry_props+=(-p "BindReadOnlyPaths=$system_dir")
+  done
+  run_unit "unit: Sentry agent sandbox" "${sentry_props[@]}" /usr/bin/true
+  if command -v bwrap >/dev/null 2>&1; then
+    run_unit "unit: bwrap inside Sentry sandbox" "${sentry_props[@]}" \
+      "$(command -v bwrap)" --dev-bind / / --proc /proc /usr/bin/true
+  fi
+  rm -rf "$work"
 else
   result "systemd user manager" "UNAVAILABLE (log in to a desktop session or enable linger)"
 fi
+echo ""
+echo "AppArmor profiles Ubuntu ships for bubblewrap / user namespaces"
+shipped="$(ls /etc/apparmor.d/ /usr/share/apparmor/extra-profiles/ 2>/dev/null | grep -i -E 'bwrap|userns' | sort -u | tr '\n' ' ')"
+result "matching profile files" "${shipped:-none}"
 echo ""
 echo "Sentry Desktop (Electron)"
 if [ -n "$ELECTRON" ]; then
