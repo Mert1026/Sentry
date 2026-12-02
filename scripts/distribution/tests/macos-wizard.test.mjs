@@ -21,9 +21,23 @@ test('macOS Setup Wizard assets and scripts exist and pass JS syntax check', asy
     join(wizardAssetsDir, 'wizard-preload.cjs'),
     join(wizardAssetsDir, 'entitlements-electron.plist'),
     join(wizardAssetsDir, 'install-deepseek-tool.sh'),
+    join(wizardAssetsDir, 'sentry-cli.sh'),
   ];
   for (const file of required) {
     assert.ok(existsSync(file), `Missing wizard asset: ${file}`);
+  }
+
+  execFileSync('bash', ['-n', join(wizardAssetsDir, 'sentry-cli.sh')], { stdio: 'pipe' });
+  const cliLauncher = await readFile(join(wizardAssetsDir, 'sentry-cli.sh'), 'utf8');
+  for (const cmd of [
+    'cli)',
+    'open)',
+    'stop)',
+    'doctor|status)',
+    'version|',
+    'ELECTRON_RUN_AS_NODE=1',
+  ]) {
+    assert.ok(cliLauncher.includes(cmd), `sentry-cli.sh missing ${cmd}`);
   }
 
   for (const script of [

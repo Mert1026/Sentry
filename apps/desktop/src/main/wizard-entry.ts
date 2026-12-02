@@ -8,6 +8,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { sourceUserDataPath } from './distribution.js';
+import { ensureMacosCliRegistered } from './platform/macos-cli-install.js';
 
 const execFileAsync = promisify(execFile);
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -541,6 +542,10 @@ async function runWizardInstall(win: BrowserWindow, options: WizardInstallOption
       { env, stdinStream: Readable.from([verifyScript]) },
       log,
     );
+    const cliInstall = await ensureMacosCliRegistered().catch(() => undefined);
+    if (cliInstall?.registered) {
+      log(`CLI registered on PATH: ${cliInstall.linkPaths.join(', ')}`);
+    }
     updateStep(
       'verify',
       'done',

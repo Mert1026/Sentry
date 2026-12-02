@@ -17,6 +17,7 @@ import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { build as esbuild } from 'esbuild';
+import { bundleCli } from './bundle-cli.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptDir, '..', '..');
@@ -183,7 +184,7 @@ async function main() {
     const wizardResDir = join(resourcesDir, 'wizard');
     await mkdir(wizardResDir, { recursive: true });
 
-    console.log('2) Installing wizard UI & guest scripts...');
+    console.log('2) Installing wizard UI, CLI & guest scripts...');
     for (const file of ['wizard.html', 'wizard-preload.cjs']) {
       await copyFile(join(wizardAssetsDir, file), join(wizardResDir, file));
     }
@@ -199,6 +200,11 @@ async function main() {
       await copyFile(src, dst);
       await chmod(dst, 0o755);
     }
+
+    await bundleCli(repoRoot, resourcesDir, pkg.version);
+    const cliLauncherDst = join(resourcesDir, 'cli', 'sentry');
+    await copyFile(join(wizardAssetsDir, 'sentry-cli.sh'), cliLauncherDst);
+    await chmod(cliLauncherDst, 0o755);
 
     const compiledWizardEntry = join(
       repoRoot,

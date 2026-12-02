@@ -11,6 +11,7 @@ import { SentryCliServer } from './cli-server.js';
 import { registerDesktopIpc } from './ipc.js';
 import { DesktopLiveUpdates } from './live-updates.js';
 import { readReleaseIdentity, sourceUserDataPath } from './distribution.js';
+import { ensureMacosCliRegistered } from './platform/macos-cli-install.js';
 import { mkdirSync } from 'node:fs';
 import { WslMaintenance } from './wsl-maintenance.js';
 import { WslSpaceReclaimer } from './platform/windows/wsl-space-reclaimer.js';
@@ -306,6 +307,9 @@ async function boot(): Promise<void> {
   const cliStatus = await cliServer.start();
   if (!cliStatus.started) {
     console.warn('[sentry] CLI broker unavailable: ' + (cliStatus.error ?? 'unknown'));
+  }
+  if (app.isPackaged && process.platform === 'darwin') {
+    await ensureMacosCliRegistered().catch(() => undefined);
   }
 
   ipcMain.handle('sentry:watch-run', (_event, payload: unknown) => {
