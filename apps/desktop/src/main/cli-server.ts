@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { toSafeError } from './desktop-command-router.js';
 import { rm } from 'node:fs/promises';
-import { createServer, type Server, type Socket } from 'node:net';
+import { createConnection, createServer, type Server, type Socket } from 'node:net';
 import {
   CLI_IPC_LIMITS,
   CLI_IPC_PROTOCOL_VERSION,
@@ -43,6 +43,37 @@ export interface CliServerOptions {
   readonly onStatusChange?: (status: CliServerStatus) => void;
   readonly limits?: Partial<CliIpcLimits>;
   readonly redactErrorText?: (text: string) => string;
+}
+
+async function isUnixSocketLive(pipePath: string): Promise<boolean> {
+  if (process.platform === 'win32') return true;
+  return new Promise<boolean>((resolve) => {
+    const probe = createConnection(pipePath);
+    const timer = setTimeout(() => {
+      probe.destroy();
+      resolve(true);
+    }, 500);
+    probe.once('connect', () => {
+      clearTimeout(timer);
+      probe.destroy();
+      resolve(true);
+    });
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      clearTimeout(timer);
+      probe.destroy();
+      resolve(error.code !== 'ECONNREFUSED' && error.code !== 'ENOENT');
+    });
+  });
+}
+
+function listenOnPipe(server: Server, pipePath: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(pipePath, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
 }
 
 interface TrackedClient extends CliServerClient {
@@ -90,40 +121,47 @@ export class SentryCliServer {
 
   async start(): Promise<CliServerStatus> {
     if (this.server !== undefined) return this.status;
-    const server = createServer((socket) => this.handleConnection(socket));
-    this.server = server;
-    server.on('error', (error: Error) => {
-      const code = (error as NodeJS.ErrnoException).code ?? '';
-      this.lastError =
-        code === 'EADDRINUSE'
-          ? 'CLI pipe already owned by another Sentry instance'
-          : 'CLI broker error: ' + sanitizeBrokerField(error.message);
-      this.listening = false;
-      this.emit();
-    });
-    try {
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(this.pipePath, () => {
-          server.off('error', reject);
-          resolve();
-        });
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const server = createServer((socket) => this.handleConnection(socket));
+      this.server = server;
+      server.on('error', (error: Error) => {
+        const code = (error as NodeJS.ErrnoException).code ?? '';
+        this.lastError =
+          code === 'EADDRINUSE'
+            ? 'CLI pipe already owned by another Sentry instance'
+            : 'CLI broker error: ' + sanitizeBrokerField(error.message);
+        this.listening = false;
+        this.emit();
       });
-    } catch (error) {
-      this.server = undefined;
-      const code = (error as NodeJS.ErrnoException).code ?? '';
-      this.lastError =
-        code === 'EADDRINUSE'
-          ? 'CLI pipe already owned by another Sentry instance'
-          : 'CLI broker failed to listen: ' +
-            sanitizeBrokerField(error instanceof Error ? error.message : String(error));
-      this.emit();
-      return this.status;
+      try {
+        await listenOnPipe(server, this.pipePath);
+        this.lastError = undefined;
+        this.listening = true;
+        this.log('[sentry-cli] listening on ' + this.pipePath);
+        this.emit();
+        return this.status;
+      } catch (error) {
+        this.server = undefined;
+        server.close();
+        const code = (error as NodeJS.ErrnoException).code ?? '';
+        if (
+          attempt === 0 &&
+          code === 'EADDRINUSE' &&
+          process.platform !== 'win32' &&
+          !(await isUnixSocketLive(this.pipePath))
+        ) {
+          await rm(this.pipePath, { force: true }).catch(() => undefined);
+          continue;
+        }
+        this.lastError =
+          code === 'EADDRINUSE'
+            ? 'CLI pipe already owned by another Sentry instance'
+            : 'CLI broker failed to listen: ' +
+              sanitizeBrokerField(error instanceof Error ? error.message : String(error));
+        this.emit();
+        return this.status;
+      }
     }
-    this.lastError = undefined;
-    this.listening = true;
-    this.log('[sentry-cli] listening on ' + this.pipePath);
-    this.emit();
     return this.status;
   }
 

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { createConnection, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -284,6 +285,45 @@ describe('sentry CLI broker', () => {
     const missing = pipePath('nothing-listening');
     await expect(connect(missing)).rejects.toThrow();
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'replaces a stale dead Unix socket while never stealing an active socket',
+    async () => {
+      const sock = pipePath('stale-recovery');
+      // Spawn a short helper that creates a real bound Unix socket and exits via SIGKILL,
+      // leaving a dead `.sock` file behind on disk.
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(
+          process.execPath,
+          [
+            '-e',
+            `require('net').createServer().listen(${JSON.stringify(sock)}, () => process.kill(process.pid, 'SIGKILL'))`,
+          ],
+          { stdio: 'ignore' },
+        );
+        child.once('error', reject);
+        child.once('exit', () => resolve());
+      });
+
+      const primary = new SentryCliServer({
+        pipePath: sock,
+        dispatch: async () => ({ ok: true }),
+      });
+      servers.push(primary);
+      const started = await primary.start();
+      expect(started.started).toBe(true);
+      expect(started.error).toBeUndefined();
+
+      // A second server targeting the live socket must still fail closed.
+      const contender = new SentryCliServer({
+        pipePath: sock,
+        dispatch: async () => ({ ok: true }),
+      });
+      const contenderStatus = await contender.start();
+      expect(contenderStatus.started).toBe(false);
+      expect(contenderStatus.error).toContain('CLI pipe already owned');
+    },
+  );
 
   it('enforces line limits in UTF-8 bytes, not JS character count', async () => {
     const server = new SentryCliServer({

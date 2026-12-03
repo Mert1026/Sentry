@@ -37,6 +37,8 @@ const currentDir = dirname(fileURLToPath(import.meta.url));
 
 let bootstrapped: BootstrappedDesktop | undefined;
 let mainWindow: BrowserWindow | undefined;
+let fatalWindow: BrowserWindow | undefined;
+let bootReadyForWindow = false;
 let liveUpdates: DesktopLiveUpdates | undefined;
 let cliServer: SentryCliServer | undefined;
 let bootPromise: Promise<void> | undefined;
@@ -163,6 +165,11 @@ async function boot(): Promise<void> {
       title: copy.title,
       icon: resolveAsset('../../assets/sentry-icon.png'),
       backgroundColor: '#0d100d',
+    });
+    fatalWindow = fatal;
+    fatal.on('closed', () => {
+      if (fatalWindow === fatal) fatalWindow = undefined;
+      app.quit();
     });
     await fatal.loadURL(
       'data:text/html;charset=utf-8,' +
@@ -324,9 +331,10 @@ async function boot(): Promise<void> {
   });
 
   await app.whenReady();
+  bootReadyForWindow = true;
   await createWindow();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+    if (BrowserWindow.getAllWindows().length === 0 && bootReadyForWindow) void createWindow();
   });
 }
 
@@ -505,6 +513,11 @@ if (sentryControl.mode === 'stop') {
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
+    } else if (fatalWindow !== undefined && !fatalWindow.isDestroyed()) {
+      if (fatalWindow.isMinimized()) fatalWindow.restore();
+      fatalWindow.focus();
+    } else if (bootReadyForWindow) {
+      void createWindow();
     }
   });
   bootPromise = boot();
