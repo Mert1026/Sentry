@@ -1,26 +1,42 @@
+/** What went wrong, without the agent prefix. The full code adds the agent's prefix (see profile.ts). */
+export type ClaudeCodeErrorKind =
+  | 'STACK_UNAVAILABLE'
+  | 'BINARY_NOT_FOUND'
+  | 'MODEL_NOT_CONFIGURED'
+  | 'START_FAILED'
+  | 'AUTH_FAILED'
+  | 'SANDBOX_UNAVAILABLE'
+  | 'INVALID_RESULT'
+  | 'SUBAGENT_FORBIDDEN'
+  | 'REPORT_TOOL_FORBIDDEN'
+  | 'TOOL_LOOP'
+  | 'TOOL_PERMISSION_UNAVAILABLE'
+  | 'VERSION_UNVERIFIED'
+  | 'VERSION_UNSUPPORTED'
+  | 'RUNTIME_MISMATCH'
+  | 'CANCEL_FAILED'
+  | 'INIT_TIMEOUT'
+  | 'TURN_TIMEOUT'
+  | 'PROVIDER_RATE_LIMITED'
+  | 'PROVIDER_TRANSIENT'
+  | 'PROVIDER_BAD_REQUEST'
+  | 'BINARY_START_FAILED';
+
+/** Kinds that GLM reports as GLM_CLAUDE_*: they are about the Claude Code binary, not the GLM provider. */
+export type ClaudeBinaryErrorKind =
+  'VERSION_UNVERIFIED' | 'VERSION_UNSUPPORTED' | 'RUNTIME_MISMATCH';
+
+/**
+ * Error codes as runs, the CLI and the Desktop already store and show them. The Claude agent uses
+ * CLAUDE_*, the GLM agent GLM_* (GLM_CLAUDE_* for problems with the Claude Code binary itself).
+ */
 export type ClaudeCodeHarnessErrorCode =
   | 'QA_REPORT_DEADLINE'
-  | 'GLM_STACK_UNAVAILABLE'
-  | 'GLM_BINARY_NOT_FOUND'
-  | 'GLM_MODEL_NOT_CONFIGURED'
-  | 'GLM_START_FAILED'
-  | 'GLM_AUTH_FAILED'
-  | 'GLM_SANDBOX_UNAVAILABLE'
-  | 'GLM_INVALID_RESULT'
-  | 'GLM_SUBAGENT_FORBIDDEN'
-  | 'GLM_REPORT_TOOL_FORBIDDEN'
-  | 'GLM_TOOL_LOOP'
-  | 'GLM_TOOL_PERMISSION_UNAVAILABLE'
-  | 'GLM_CLAUDE_VERSION_UNVERIFIED'
-  | 'GLM_CLAUDE_VERSION_UNSUPPORTED'
-  | 'GLM_CLAUDE_RUNTIME_MISMATCH'
-  | 'GLM_CANCEL_FAILED'
-  | 'GLM_INIT_TIMEOUT'
-  | 'GLM_TURN_TIMEOUT'
-  | 'GLM_PROVIDER_RATE_LIMITED'
-  | 'GLM_PROVIDER_TRANSIENT'
-  | 'GLM_PROVIDER_BAD_REQUEST'
-  | 'GLM_BINARY_START_FAILED';
+  | `CLAUDE_${ClaudeCodeErrorKind}`
+  | `GLM_${Exclude<ClaudeCodeErrorKind, ClaudeBinaryErrorKind>}`
+  | `GLM_CLAUDE_${ClaudeBinaryErrorKind}`;
+
+const PREFIX = /^(GLM_CLAUDE_|GLM_|CLAUDE_)/;
 
 export class ClaudeCodeHarnessError extends Error {
   constructor(
@@ -31,4 +47,20 @@ export class ClaudeCodeHarnessError extends Error {
     super(message);
     this.name = 'ClaudeCodeHarnessError';
   }
+
+  /** The code without its agent prefix, so checks read the same for every agent. */
+  get kind(): ClaudeCodeErrorKind | 'QA_REPORT_DEADLINE' {
+    return this.code.replace(PREFIX, '') as ClaudeCodeErrorKind | 'QA_REPORT_DEADLINE';
+  }
+}
+
+/** True when `cause` is a harness error of one of these kinds, whichever agent raised it. */
+export function isClaudeCodeError(
+  cause: unknown,
+  ...kinds: readonly ClaudeCodeErrorKind[]
+): cause is ClaudeCodeHarnessError {
+  return (
+    cause instanceof ClaudeCodeHarnessError &&
+    (kinds.length === 0 || (kinds as readonly string[]).includes(cause.kind))
+  );
 }

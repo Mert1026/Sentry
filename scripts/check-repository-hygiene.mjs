@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
-const forbiddenTrackedPaths = ['.superharness/.dashboard_auth_token'];
+// Agent working notes stay local (they can hold session tokens such as .dashboard_auth_token).
+const forbiddenTrackedPaths = ['.superharness'];
 
 const result = spawnSync('git', ['ls-files', '--cached', '--', ...forbiddenTrackedPaths], {
   encoding: 'utf8',
@@ -22,7 +23,7 @@ const trackedPaths = result.stdout
   .filter(Boolean);
 
 if (trackedPaths.length > 0) {
-  console.error(`Repository hygiene check failed: forbidden local credential path is tracked.`);
+  console.error(`Repository hygiene check failed: a local-only path is tracked.`);
   for (const trackedPath of trackedPaths) {
     console.error(`- ${trackedPath}`);
   }

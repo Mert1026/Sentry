@@ -10,6 +10,8 @@ import {
   nowIsoTimestamp,
   dependencyCacheEnvironment,
   webAccessEnabled,
+  CLAUDE_SANDBOX_PLACEHOLDER_NOTE,
+  CLAUDE_SANDBOX_INSTALL_NOTE,
   allowedAgentHosts,
   toolDownloadsEnabled,
   withToolchains,
@@ -19,8 +21,6 @@ import {
   describePlanRejection,
   describeSchemaIssues,
   parseAgentEffort,
-  CLAUDE_SANDBOX_PLACEHOLDER_NOTE,
-  CLAUDE_SANDBOX_INSTALL_NOTE,
 } from '@qa/shared';
 import {
   limitPhase,
@@ -90,19 +90,27 @@ import type {
   HarnessMetadata,
 } from '@qa/harness-protocol';
 import {
-  doctorGlm,
+  doctorAgent,
   isWslEnvironment,
-  markGlmRuntimeVerified,
+  markRuntimeVerified,
   probeClaudeExecutable,
   probeClaudeWslMountIsolation,
   probeWindowsProfileSandboxBlockers,
-  resolveGlmRuntime,
+  resolveAgentRuntime,
   type ClaudeWslIsolationReport,
-  type GlmRuntimeConfiguration,
+  type ClaudeCodeRuntimeConfiguration,
 } from './discovery.js';
 import { buildClaudeChildEnvironment } from './environment.js';
 import { SystemdIsolatedClaudeProcessLauncher, type ClaudeProcessLauncher } from './launcher.js';
-import { ClaudeCodeHarnessError } from './errors.js';
+import { ClaudeCodeHarnessError, isClaudeCodeError, type ClaudeCodeErrorKind } from './errors.js';
+import {
+  CLAUDE_AGENT_PROFILE,
+  GLM_AGENT_PROFILE,
+  errorCode,
+  eventCode,
+  settingName,
+  type ClaudeCodeAgentProfile,
+} from './profile.js';
 import { redactDiagnostic, redactStructured, secretValues } from './redaction.js';
 import { claimEphemeralHome, releaseEphemeralHome } from './ephemeral-home.js';
 import {
@@ -153,7 +161,7 @@ export interface ClaudeCodeHarnessAdapterOptions {
    * Production never sets this; the real preflight always runs.
    */
   readonly wslMountIsolationOverride?: ClaudeWslIsolationReport | undefined;
-  /** Provider context window in tokens for the configured GLM model.
+  /** Provider context window in tokens for the configured Claude model.
    *  Conservative 200k default (Claude Code session window); rotation
    *  happens at the shared safety ratio before it is full. */
   readonly contextWindowTokens?: number;
@@ -163,16 +171,19 @@ export interface ClaudeCodeHarnessAdapterOptions {
   }) => void;
 }
 
-/** The GLM agent's reasoning-effort setting as a spawn-spec fragment (nothing when unset). */
-function effortOption(environment: NodeJS.ProcessEnv): { effort: string } | Record<string, never> {
-  const effort = parseAgentEffort('glm', environment['SENTRY_GLM_REASONING']);
+/** The agent's reasoning-effort setting as a spawn-spec fragment (nothing when unset). */
+function effortOption(
+  profile: ClaudeCodeAgentProfile,
+  environment: NodeJS.ProcessEnv,
+): { effort: string } | Record<string, never> {
+  const effort = parseAgentEffort(profile.agent, environment[settingName(profile, 'REASONING')]);
   return effort === undefined ? {} : { effort };
 }
 
 export class ClaudeInitTimeoutError extends ClaudeCodeHarnessError {
-  constructor(budgetMs: number) {
+  constructor(profile: ClaudeCodeAgentProfile, budgetMs: number) {
     super(
-      'GLM_INIT_TIMEOUT',
+      errorCode(profile, 'INIT_TIMEOUT'),
       'Claude Code turn produced no initialization event within ' +
         String(budgetMs) +
         ' ms; aborting the owned turn instead of spending the turn budget on startup.',
@@ -183,9 +194,9 @@ export class ClaudeInitTimeoutError extends ClaudeCodeHarnessError {
 }
 
 export class ClaudeTurnTimeoutError extends ClaudeCodeHarnessError {
-  constructor(phase: string, budgetMs: number) {
+  constructor(profile: ClaudeCodeAgentProfile, phase: string, budgetMs: number) {
     super(
-      'GLM_TURN_TIMEOUT',
+      errorCode(profile, 'TURN_TIMEOUT'),
       'Claude Code ' + phase + ' turn exceeded its ' + String(budgetMs) + ' ms budget.',
       true,
     );
@@ -207,11 +218,11 @@ interface CollectedTurn {
  * the cold-start permission abort share this contract.
  */
 function isEventCarryingAbort(cause: unknown): cause is ClaudeCodeHarnessError {
-  return (
-    cause instanceof ClaudeCodeHarnessError &&
-    (cause.code === 'GLM_TOOL_LOOP' ||
-      cause.code === 'GLM_TOOL_PERMISSION_UNAVAILABLE' ||
-      cause.code === 'GLM_SANDBOX_UNAVAILABLE')
+  return isClaudeCodeError(
+    cause,
+    'TOOL_LOOP',
+    'TOOL_PERMISSION_UNAVAILABLE',
+    'SANDBOX_UNAVAILABLE',
   );
 }
 
@@ -220,7 +231,7 @@ const SPAWN_ERRNOS = /\b(E2BIG|EAGAIN|ENOMEM|EMFILE|ENFILE)\b/;
 /**
  * True for a failure to launch the Claude child (argument list too long,
  * process/fd/memory exhaustion), raw or already classified as
- * GLM_START_FAILED. Binary-missing/permission errors are NOT included:
+ * START_FAILED. Binary-missing/permission errors are NOT included:
  * they are configuration faults a fresh report context cannot cure.
  */
 function isSpawnFailure(cause: unknown): boolean {
@@ -228,13 +239,13 @@ function isSpawnFailure(cause: unknown): boolean {
     const code = (cause as { code?: unknown }).code;
     if (typeof code === 'string' && SPAWN_ERRNOS.test(code)) return true;
   }
-  if (cause instanceof ClaudeCodeHarnessError && cause.code !== 'GLM_START_FAILED') return false;
+  if (cause instanceof ClaudeCodeHarnessError && cause.kind !== 'START_FAILED') return false;
   const text = cause instanceof Error ? cause.message : String(cause);
   return SPAWN_ERRNOS.test(text);
 }
 
 function isMidRunSandboxFailure(cause: unknown): boolean {
-  return cause instanceof ClaudeCodeHarnessError && cause.code === 'GLM_SANDBOX_UNAVAILABLE';
+  return isClaudeCodeError(cause, 'SANDBOX_UNAVAILABLE');
 }
 
 /** True once any command in the ledger really ran (observed exit code). */
@@ -264,10 +275,14 @@ function event(agentRunId: AgentRunId, value: Readonly<Record<string, unknown>>)
   });
 }
 
-function pipelineContext(secrets: readonly string[]): EvidencePipelineContext {
+function pipelineContext(
+  profile: ClaudeCodeAgentProfile,
+  secrets: readonly string[],
+): EvidencePipelineContext {
   return {
     errors: {
-      invalidResult: (message: string) => new ClaudeCodeHarnessError('GLM_INVALID_RESULT', message),
+      invalidResult: (message: string) =>
+        new ClaudeCodeHarnessError(errorCode(profile, 'INVALID_RESULT'), message),
     },
     authorLabel: 'Claude Code',
     secrets,
@@ -369,6 +384,30 @@ export function isSandboxBootstrapFailureText(text: string): boolean {
 }
 
 /**
+ * True for the bubblewrap failure that two overlapping shell commands can cause in the same workspace:
+ * Claude Code puts placeholder files over the protected `.git` paths (`hooks`, `config.worktree.lock`, ...)
+ * for the length of a command and removes them afterwards, so a second command that starts in that window
+ * cannot create or bind the placeholder ("Can't create file at .../.git/hooks", "Can't get type of source
+ * .../.git/config.worktree.lock"). The command never ran and a retry normally succeeds, so this must not
+ * end an investigation the way a sandbox that cannot start at all does.
+ */
+export function isTransientGitPlaceholderFailure(text: string): boolean {
+  const head = text.split(/\r?\n/).slice(0, 3).join('\n');
+  return (
+    /^[\t ]*(exit code \d+\s+)?bwrap:[^\r\n]*\/\.git(\/|\b)/im.test(head) &&
+    /(can'?t create file at|can'?t get type of source|can'?t bind mount|can'?t mkdir|read-only file system|no such file)/i.test(
+      head,
+    )
+  );
+}
+
+/** Overlapping-command placeholder failures in a row that still count as a race, not a broken sandbox. */
+const TRANSIENT_SANDBOX_RACE_LIMIT = 3;
+
+/** How often a status event goes out while the one long report reply is still being written. */
+const REPORT_HEARTBEAT_MS = 60_000;
+
+/**
  * A plain-language next step for a sandbox bootstrap failure, or nothing when the first diagnostic line
  * says no more than that the sandbox could not start. Most often it is a system setting that blocks the
  * nested user namespaces the sandbox needs.
@@ -408,6 +447,10 @@ function commandFromBashInput(toolName: string, input: unknown): string | undefi
   return eventText((input as { command?: unknown }).command);
 }
 
+/**
+ * One QA agent driven through the Claude Code CLI. The profile says which (Claude or GLM); see
+ * ClaudeAgentHarnessAdapter and GlmHarnessAdapter below.
+ */
 export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   private readonly hostEnvironment: NodeJS.ProcessEnv;
   private readonly environment: NodeJS.ProcessEnv;
@@ -415,7 +458,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     readonly allowedNames: readonly string[];
     readonly blockedNames: readonly string[];
   };
-  private readonly runtime: GlmRuntimeConfiguration;
+  private readonly runtime: ClaudeCodeRuntimeConfiguration;
   private readonly clientFactory: ClaudeClientFactory;
   private readonly shutdownTimeoutMs: number;
   private readonly turnTimeoutMs: number;
@@ -434,6 +477,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     { operationId: OperationId; toolName: string; commandText?: string; argsText?: string }
   >();
   private readonly completedTools = new Set<string>();
+  /** Overlapping-command `.git` placeholder failures since the last shell command that ran. */
+  private transientSandboxRaces = 0;
   private readonly observedCommands = new Set<string>();
   private readonly observedOperations = new Map<string, ObservedOperation>();
   private operationCounter = 0;
@@ -518,8 +563,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     // precise code in seconds (verified live: `pwd && true` failing is
     // the signature) instead of burning 25 calls discovering it.
     if (this.turnCompletions >= 3 && this.turnSuccesses === 0 && this.turnBashFailures >= 1) {
-      throw new ClaudeCodeHarnessError(
-        'GLM_TOOL_PERMISSION_UNAVAILABLE',
+      throw this.error(
+        'TOOL_PERMISSION_UNAVAILABLE',
         'The first ' +
           this.turnCompletions +
           ' tool calls of the turn all failed, including Bash; ' +
@@ -543,7 +588,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         extra.push(
           emit({
             type: 'warning',
-            code: 'GLM_TOOL_LOOP_WARNING',
+            code: eventCode(this.profile, 'TOOL_LOOP_WARNING'),
             message: (
               "Tool '" +
               toolName +
@@ -554,8 +599,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         );
       }
       if (this.consecutiveIdenticalFailures >= 10) {
-        throw new ClaudeCodeHarnessError(
-          'GLM_TOOL_LOOP',
+        throw this.error(
+          'TOOL_LOOP',
           "Tool '" +
             toolName +
             "' failed 10 times with identical arguments (vary the approach: list the directory, or read a file inside it); aborting the phase instead of burning the run budget.",
@@ -576,7 +621,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       extra.push(
         emit({
           type: 'warning',
-          code: 'GLM_TOOL_LOOP_WARNING',
+          code: eventCode(this.profile, 'TOOL_LOOP_WARNING'),
           message: (
             'Fifteen consecutive tool calls failed without a success; ' +
             'the turn is sweeping blindly ' +
@@ -586,8 +631,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       );
     }
     if (failed && this.consecutiveFailures >= 25) {
-      throw new ClaudeCodeHarnessError(
-        'GLM_TOOL_LOOP',
+      throw this.error(
+        'TOOL_LOOP',
         'Twenty-five consecutive tool calls failed without a success; ' +
           'aborting the phase instead of burning the run budget.',
       );
@@ -597,8 +642,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     if (this.loopWindow.length >= this.loopWindowSize) {
       const windowFailures = this.loopWindow.filter((outcome) => outcome).length;
       if (windowFailures >= this.loopWindowAbortFailures) {
-        throw new ClaudeCodeHarnessError(
-          'GLM_TOOL_LOOP',
+        throw this.error(
+          'TOOL_LOOP',
           windowFailures +
             ' of the last ' +
             this.loopWindowSize +
@@ -613,14 +658,22 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   private probedExecutableVersion: string | undefined;
   private executableVersionProbed = false;
 
-  constructor(private readonly options: ClaudeCodeHarnessAdapterOptions = {}) {
+  /** A harness error with this agent's prefixed code (CLAUDE_* or GLM_*). */
+  private error(kind: ClaudeCodeErrorKind, message: string, retryable?: boolean) {
+    return new ClaudeCodeHarnessError(errorCode(this.profile, kind), message, retryable);
+  }
+
+  constructor(
+    readonly profile: ClaudeCodeAgentProfile,
+    private readonly options: ClaudeCodeHarnessAdapterOptions = {},
+  ) {
     this.hostEnvironment = options.environment ?? process.env;
-    this.runtime = resolveGlmRuntime({ ...options, environment: this.hostEnvironment });
+    this.runtime = resolveAgentRuntime(profile, { ...options, environment: this.hostEnvironment });
     this.clientFactory = options.clientFactory ?? createProductionClaudeClient;
     this.shutdownTimeoutMs = options.shutdownTimeoutMs ?? 10_000;
     this.turnTimeoutMs = options.turnTimeoutMs ?? 10_800_000;
     this.initializeTimeoutMs = options.initializeTimeoutMs ?? 30_000;
-    const child = buildClaudeChildEnvironment({ source: this.hostEnvironment });
+    const child = buildClaudeChildEnvironment(profile, { source: this.hostEnvironment });
     this.environment = child.environment;
     this.childEnvironmentReport = child;
     this.secrets = secretValues(this.hostEnvironment);
@@ -642,6 +695,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     this.executableVersionProbed = true;
     try {
       this.probedExecutableVersion = await probeClaudeExecutable(
+        this.profile,
         this.runtime.executable,
         this.hostEnvironment,
       );
@@ -663,10 +717,10 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
 
   async getMetadata(): Promise<HarnessMetadata> {
     return {
-      adapterId: 'claude-code',
+      adapterId: this.profile.adapterId,
       adapterVersion: '0.1.0',
       protocolVersion: 1,
-      displayName: 'Claude Code GLM Adapter',
+      displayName: this.profile.adapterDisplayName,
       capabilities: {
         streaming: true,
         cancellation: true,
@@ -684,7 +738,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
   }
 
   async healthCheck(): Promise<HarnessHealthResult> {
-    return doctorGlm({
+    return doctorAgent(this.profile, {
       executable: this.runtime.executable,
       modelId: this.runtime.modelId,
       provider: this.runtime.provider,
@@ -774,7 +828,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       // WebFetch/WebSearch are allowed investigative QA tools (§27-29)
       // and must NOT trip this check; report-turn tool use is still
       // failed by the reporting firewall. Artifact is denied: newer
-      // Claude Code tool outside the Z.AI route's supported vocabulary
+      // Claude Code tool outside the Anthropic route's supported vocabulary
       // (provider 400 risk, no QA use) — present means composition
       // failed open. TaskOutput (background-task reader) is denied with
       // Task: it succeeded live without any visible Task launch, which
@@ -787,8 +841,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
           /^(agent|task|taskoutput|taskstop|skill|cron|schedulewakeup|artifact)$/i.test(tool),
       );
       if (forbiddenPresent.length > 0) {
-        throw new ClaudeCodeHarnessError(
-          'GLM_SUBAGENT_FORBIDDEN',
+        throw this.error(
+          'SUBAGENT_FORBIDDEN',
           'Claude Code session exposes forbidden tools: ' + forbiddenPresent.join(', '),
         );
       }
@@ -802,8 +856,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       );
       const missing = ['bash', 'read'].filter((tool) => !present.has(tool));
       if (missing.length > 0) {
-        throw new ClaudeCodeHarnessError(
-          'GLM_TOOL_PERMISSION_UNAVAILABLE',
+        throw this.error(
+          'TOOL_PERMISSION_UNAVAILABLE',
           'Claude Code session does not expose required QA tools: ' +
             missing.join(', ') +
             ' (failing fast before planning burns budget).',
@@ -839,8 +893,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
               eventText(record.name) ?? 'unknown',
               this.secrets,
             ).slice(0, 100);
-            throw new ClaudeCodeHarnessError(
-              'GLM_REPORT_TOOL_FORBIDDEN',
+            throw this.error(
+              'REPORT_TOOL_FORBIDDEN',
               "Claude Code attempted tool '" + attempted + "' during the tool-free reporting turn.",
             );
           }
@@ -852,8 +906,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
             toolName === 'TaskOutput' ||
             toolName === 'TaskStop'
           ) {
-            throw new ClaudeCodeHarnessError(
-              'GLM_SUBAGENT_FORBIDDEN',
+            throw this.error(
+              'SUBAGENT_FORBIDDEN',
               'Claude Code attempted forbidden subagent fanout.',
             );
           }
@@ -972,10 +1026,18 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         // structure with Read while Bash cannot start wastes budget and
         // produces degraded evidence. The completion above stays in `out`
         // so run history shows the trigger.
-        if (sandboxFailure) {
+        // A placeholder race between overlapping commands is not a broken sandbox: the model has the
+        // failed result and reruns the command. Only a streak of them ends the turn.
+        const transientRace =
+          sandboxFailure &&
+          isTransientGitPlaceholderFailure(rawResultForFailure) &&
+          this.transientSandboxRaces < TRANSIENT_SANDBOX_RACE_LIMIT;
+        if (transientRace) this.transientSandboxRaces += 1;
+        else if (isBashLike && !sandboxFailure) this.transientSandboxRaces = 0;
+        if (sandboxFailure && !transientRace) {
           throw Object.assign(
-            new ClaudeCodeHarnessError(
-              'GLM_SANDBOX_UNAVAILABLE',
+            this.error(
+              'SANDBOX_UNAVAILABLE',
               'Claude Code sandbox failed to initialize (' +
                 sandboxLine(rawResultText, this.secrets) +
                 '); the shell command never executed. Repair the sandbox instead of retrying model turns.' +
@@ -1095,22 +1157,16 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
           ? eventNumber((stats as { spawned?: unknown }).spawned)
           : undefined;
       if (spawned !== undefined && spawned > 0) {
-        throw new ClaudeCodeHarnessError(
-          'GLM_SUBAGENT_FORBIDDEN',
-          'Claude Code spawned subagents during the turn.',
-        );
+        throw this.error('SUBAGENT_FORBIDDEN', 'Claude Code spawned subagents during the turn.');
       }
       if (raw['is_error'] === true) {
         const resultText = eventText(raw['result']) ?? '';
         if (/not logged in|login|authentication_failed|unauthorized|api key/i.test(resultText)) {
-          throw new ClaudeCodeHarnessError(
-            'GLM_AUTH_FAILED',
-            'Claude Code could not authenticate to the provider.',
-          );
+          throw this.error('AUTH_FAILED', 'Claude Code could not authenticate to the provider.');
         }
         if (/sandbox/i.test(resultText)) {
-          throw new ClaudeCodeHarnessError(
-            'GLM_SANDBOX_UNAVAILABLE',
+          throw this.error(
+            'SANDBOX_UNAVAILABLE',
             'Claude Code sandbox refused the turn; failing closed.',
           );
         }
@@ -1133,44 +1189,43 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       return cause;
     const message = redactDiagnostic(cause, this.secrets);
     const text = cause instanceof Error ? cause.message + ' ' + cause.name : String(cause);
-    if (/Claude client is closed/i.test(text))
-      return new ClaudeCodeHarnessError('GLM_CANCEL_FAILED', message, true);
+    if (/Claude client is closed/i.test(text)) return this.error('CANCEL_FAILED', message, true);
     if (/no initialization event within/i.test(text))
-      return new ClaudeInitTimeoutError(this.initializeTimeoutMs);
+      return new ClaudeInitTimeoutError(this.profile, this.initializeTimeoutMs);
     if (/exceeded its \d+ ms budget/i.test(text))
-      return new ClaudeTurnTimeoutError(phase, this.turnTimeoutMs);
+      return new ClaudeTurnTimeoutError(this.profile, phase, this.turnTimeoutMs);
     if (/exited with code/i.test(text)) {
       if (/ENOENT/i.test(text))
-        return new ClaudeCodeHarnessError(
-          'GLM_BINARY_START_FAILED',
+        return this.error(
+          'BINARY_START_FAILED',
           'Claude Code binary could not be started: ' + message,
           false,
         );
       if (/EACCES|EPERM/i.test(text))
-        return new ClaudeCodeHarnessError(
-          'GLM_BINARY_START_FAILED',
+        return this.error(
+          'BINARY_START_FAILED',
           'Claude Code binary could not be executed: ' + message,
           false,
         );
       if (/429|rate.?limit|too many requests/i.test(text))
-        return new ClaudeCodeHarnessError('GLM_PROVIDER_RATE_LIMITED', message, true);
+        return this.error('PROVIDER_RATE_LIMITED', message, true);
       if (
         /50[023]|52[0-9]|gateway|overloaded|temporar|unavailable|timeout|ECONN|ENOTFOUND|socket/i.test(
           text,
         )
       )
-        return new ClaudeCodeHarnessError('GLM_PROVIDER_TRANSIENT', message, true);
+        return this.error('PROVIDER_TRANSIENT', message, true);
       if (/40[01]|bad request|invalid|incompatib|unsupported|unrecognized/i.test(text))
-        return new ClaudeCodeHarnessError('GLM_PROVIDER_BAD_REQUEST', message, false);
-      return new ClaudeCodeHarnessError('GLM_START_FAILED', message, true);
+        return this.error('PROVIDER_BAD_REQUEST', message, false);
+      return this.error('START_FAILED', message, true);
     }
     if (cause instanceof Error && cause.name === 'ZodError')
-      return new ClaudeCodeHarnessError(
-        'GLM_INVALID_RESULT',
+      return this.error(
+        'INVALID_RESULT',
         'Claude Code returned data that did not match the required schema' +
           (describeSchemaIssues(cause) === '' ? '.' : ': ' + describeSchemaIssues(cause) + '.'),
       );
-    return new ClaudeCodeHarnessError('GLM_START_FAILED', message, true);
+    return this.error('START_FAILED', message, true);
   }
 
   /**
@@ -1180,7 +1235,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
    * to finish); init/turn timeouts terminate the owned child; cancel
    * closes the client. Yields NOTHING on entry — every yield below is a
    * real observed event, so RunCoordinator's activity-aware timeout is
-   * refreshed by genuine GLM activity, not turn completion.
+   * refreshed by genuine Claude activity, not turn completion.
    */
   private async *streamTurn(
     session: ClaudeSessionView,
@@ -1195,7 +1250,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     this.resetLoopBreakers();
     const forbidTools = options?.forbidTools === true;
     // tools:'none' is a SEMANTIC Sentry contract enforced by the adapter
-    // firewall (observeStreamEvent throws GLM_REPORT_TOOL_FORBIDDEN).
+    // firewall (observeStreamEvent throws REPORT_TOOL_FORBIDDEN).
     // Phase reaches the process boundary (the SDK maps it to explicit
     // per-phase --allowedTools). Reporting stays tool-free: Claude Code
     // 2.1.276 offers no trustworthy native empty-tools mechanism (an
@@ -1238,7 +1293,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     // Legacy fake-array sessions (existing unit tests): process the
     // completed array through the same observer path. No live abort is
     // possible there (nothing is running), but thresholds still throw
-    // GLM_TOOL_LOOP with identical semantics.
+    // TOOL_LOOP with identical semantics.
     if (legacyBuffered !== undefined) {
       for (const chunk of legacyBuffered) {
         if (chunk.type === 'result') result = chunk;
@@ -1260,10 +1315,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
           }
           throw cause instanceof ClaudeCodeHarnessError
             ? cause
-            : new ClaudeCodeHarnessError(
-                'GLM_INVALID_RESULT',
-                'Claude Code stream event could not be interpreted.',
-              );
+            : this.error('INVALID_RESULT', 'Claude Code stream event could not be interpreted.');
         }
         for (const emitted of produced) {
           collected.push(emitted);
@@ -1307,10 +1359,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
           await live.abort().catch(() => undefined);
           throw cause instanceof ClaudeCodeHarnessError
             ? cause
-            : new ClaudeCodeHarnessError(
-                'GLM_INVALID_RESULT',
-                'Claude Code stream event could not be interpreted.',
-              );
+            : this.error('INVALID_RESULT', 'Claude Code stream event could not be interpreted.');
         }
         for (const emitted of produced) {
           collected.push(emitted);
@@ -1396,10 +1445,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       throw cause;
     }
     if (final === undefined) {
-      throw new ClaudeCodeHarnessError(
-        'GLM_INVALID_RESULT',
-        'Claude Code phase turn ended without a result.',
-      );
+      throw this.error('INVALID_RESULT', 'Claude Code phase turn ended without a result.');
     }
     return { text: final.text, events: forwarded, usage: final.usage, result: final.result };
   }
@@ -1442,7 +1488,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       yield event(request.agentRunId, {
         type: 'run.failed',
         failure: {
-          code: 'GLM_CLAUDE_VERSION_UNSUPPORTED',
+          code: errorCode(this.profile, 'VERSION_UNSUPPORTED'),
           message: (
             'Claude Code executable reports version ' +
             (actualVersion ?? 'unknown').slice(0, 100) +
@@ -1459,7 +1505,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     if (actualVersion !== undefined && policy === 'unverified') {
       yield event(request.agentRunId, {
         type: 'warning',
-        code: 'GLM_CLAUDE_VERSION_UNVERIFIED',
+        code: errorCode(this.profile, 'VERSION_UNVERIFIED'),
         message: (
           'Claude Code executable reports version ' +
           actualVersion.slice(0, 100) +
@@ -1487,12 +1533,13 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
               executable: this.runtime.executable,
               workspaceDir: request.workspace.runtimePath,
               environment: this.hostEnvironment,
+              unitPrefix: this.profile.unitPrefix,
             });
       if (isolation.status !== 'available') {
         yield event(request.agentRunId, {
           type: 'run.failed',
           failure: {
-            code: 'GLM_SANDBOX_UNAVAILABLE',
+            code: errorCode(this.profile, 'SANDBOX_UNAVAILABLE'),
             message: (
               'Claude Code WSL mount isolation is unavailable (' +
               isolation.reason +
@@ -1504,7 +1551,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         });
         return;
       }
-      launcher = new SystemdIsolatedClaudeProcessLauncher();
+      launcher = new SystemdIsolatedClaudeProcessLauncher({ unitPrefix: this.profile.unitPrefix });
     }
     // Windows-profile diagnostic (read-only, names only): with mount
     // isolation healthy the blockers below are IRRELEVANT to Claude (it
@@ -1523,7 +1570,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
     if (profileBlockers.length > 0) {
       yield event(request.agentRunId, {
         type: 'warning',
-        code: 'GLM_WINDOWS_PROFILES_HIDDEN',
+        code: eventCode(this.profile, 'WINDOWS_PROFILES_HIDDEN'),
         message: (
           profileBlockers.length +
           ' host Windows profile(s) detected but hidden from the Claude worker namespace by mount isolation; ' +
@@ -1573,9 +1620,10 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
           },
           toolchains,
         ),
+        defaultEnvironment: this.profile.spawnDefaults,
         webAccess: webAccessEnabled(request.executionSafeguards),
         modelId: this.runtime.modelId,
-        ...effortOption(this.hostEnvironment),
+        ...effortOption(this.profile, this.hostEnvironment),
         settingsPath,
         initializeTimeoutMs: this.initializeTimeoutMs,
         turnTimeoutMs: this.turnTimeoutMs,
@@ -1589,13 +1637,10 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       session = await this.client.startSession();
       let recoveryContext = '';
       const contextBudget = new ContextBudget(this.options.contextWindowTokens ?? 200_000);
-      const freshClient = async () => {
+      const freshClient = async (effortOverride?: string) => {
         await this.dispose();
         if (this.cancelled)
-          throw new ClaudeCodeHarnessError(
-            'GLM_CANCEL_FAILED',
-            'Run cancelled before report recovery.',
-          );
+          throw this.error('CANCEL_FAILED', 'Run cancelled before report recovery.');
         // The workspace can vanish mid-run (run 01M63HWV: bwrap "Can't find
         // source path"). Recreate the disposable cwd/home/settings so the
         // fresh, tool-free recovery session can still start; the report
@@ -1614,22 +1659,18 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
             'utf8',
           );
         }
-        const candidate = await this.clientFactory(spec);
+        const candidate = await this.clientFactory(
+          effortOverride === undefined ? spec : { ...spec, effort: effortOverride },
+        );
         if (this.cancelled) {
           await candidate.close();
-          throw new ClaudeCodeHarnessError(
-            'GLM_CANCEL_FAILED',
-            'Run cancelled before report recovery.',
-          );
+          throw this.error('CANCEL_FAILED', 'Run cancelled before report recovery.');
         }
         this.client = candidate;
         this.closePromise = undefined;
         session = await candidate.startSession();
         if (this.cancelled)
-          throw new ClaudeCodeHarnessError(
-            'GLM_CANCEL_FAILED',
-            'Run cancelled before report recovery.',
-          );
+          throw this.error('CANCEL_FAILED', 'Run cancelled before report recovery.');
       };
       /** The investigator's per-check closing statements, labelled unverified for fresh sessions. */
       let conclusionBlock = '';
@@ -1640,8 +1681,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
           buildRecoveryReportContext(request, this.toolNotes.render(), conclusionBlock) + '\n';
         contextBudget.reset();
       };
-      markGlmRuntimeVerified();
-      const pipeline = pipelineContext(this.secrets);
+      markRuntimeVerified(this.profile);
+      const pipeline = pipelineContext(this.profile, this.secrets);
       // STAGE 1 — planning with one bounded correction. A prose-first or
       // misshapen plan retries once in the same session with the parse
       // error fed back; planning ops stay valid (ledger not frozen yet).
@@ -1706,7 +1747,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         if (attempt < MAX_PLANNING_ATTEMPTS) {
           yield event(request.agentRunId, {
             type: 'warning',
-            code: 'GLM_PLANNING_RETRY',
+            code: eventCode(this.profile, 'PLANNING_RETRY'),
             message:
               'Claude Code planning attempt ' +
               attempt +
@@ -1715,8 +1756,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
               '); retrying planning only.',
           });
         } else {
-          throw new ClaudeCodeHarnessError(
-            'GLM_INVALID_RESULT',
+          throw this.error(
+            'INVALID_RESULT',
             'Claude Code planning failed after ' +
               MAX_PLANNING_ATTEMPTS +
               ' attempts: ' +
@@ -1725,7 +1766,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         }
       }
       if (planResult === undefined)
-        throw new ClaudeCodeHarnessError('GLM_INVALID_RESULT', 'Claude Code produced no plan.');
+        throw this.error('INVALID_RESULT', 'Claude Code produced no plan.');
       const plan = {
         id: createInvestigationPlanId(),
         qaRunId: request.qaRunId,
@@ -1782,7 +1823,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         hazardFiles: () => scanHazardFiles(request.workspace.runtimePath, 40, originalSource),
         // Per-agent setting (Settings → Providers): end the extra rounds once they stop finding defects.
         stopExtraRoundsWhenIdle: stopExtraRoundsWhenIdle(
-          this.hostEnvironment['SENTRY_GLM_STOP_IDLE'],
+          this.hostEnvironment[settingName(this.profile, 'STOP_IDLE')],
         ),
         isTurnTimeout: (cause) => cause instanceof ClaudeTurnTimeoutError,
         // A spawn failure (E2BIG, EAGAIN, ...) after banked operations, or a
@@ -1889,12 +1930,34 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
                         () => this.dispose(),
                         'Reporting',
                       );
-                let step = await live.next();
-                while (step.done !== true) {
+                // The report arrives as one long reply with nothing to stream while it is written. A run that
+                // is only waiting for it must not look stalled (the run engine ends a silent agent), so a
+                // status event goes out every minute the report is still coming.
+                let pending = live.next();
+                let step: IteratorResult<HarnessEvent, CollectedTurn> | undefined;
+                while (step === undefined || step.done !== true) {
+                  let timer: ReturnType<typeof setTimeout> | undefined;
+                  const raced = await Promise.race([
+                    pending.then((value) => ({ value })),
+                    new Promise<undefined>((resolve) => {
+                      timer = setTimeout(() => resolve(undefined), REPORT_HEARTBEAT_MS);
+                    }),
+                  ]);
+                  clearTimeout(timer);
+                  if (raced === undefined) {
+                    yield event(request.agentRunId, {
+                      type: 'agent.status',
+                      status: 'reporting',
+                      message: 'Claude Code is still writing the report.',
+                    });
+                    continue;
+                  }
+                  step = raced.value;
+                  if (step.done === true) break;
                   yield step.value;
-                  step = await live.next();
+                  pending = live.next();
                 }
-                reporting = step.value;
+                reporting = (step as IteratorReturnResult<CollectedTurn>).value;
               }
             } catch (cause) {
               for (const emitted of partialTurnEvents(cause)) yield emitted;
@@ -1928,10 +1991,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
                 errors = [
                   'Reporting time budget reached. Return a shorter complete report from observed facts only.',
                 ];
-              } else if (
-                cause instanceof ClaudeCodeHarnessError &&
-                cause.code === 'GLM_REPORT_TOOL_FORBIDDEN'
-              ) {
+              } else if (isClaudeCodeError(cause, 'REPORT_TOOL_FORBIDDEN')) {
                 errors = [
                   boundCorrectionMessage(messageOf(cause)) +
                     ' The reporting stage is tool-free: ' +
@@ -1987,8 +2047,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
             // Firewall trips (reporting undefined) arrive here with errors
             // already set; parse/build failures arrive via the block above.
             if (errors === undefined) {
-              throw new ClaudeCodeHarnessError(
-                'GLM_INVALID_RESULT',
+              throw this.error(
+                'INVALID_RESULT',
                 'Claude Code report attempt produced no result and no error.',
               );
             }
@@ -2032,7 +2092,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
                 .slice(0, 1_500);
               yield event(request.agentRunId, {
                 type: 'warning',
-                code: 'GLM_REPORT_RETRY',
+                code: eventCode(this.profile, 'REPORT_RETRY'),
                 message: (
                   'Claude Code report attempt ' +
                   attempt +
@@ -2043,8 +2103,8 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
                 ).slice(0, 2_000),
               });
             } else {
-              throw new ClaudeCodeHarnessError(
-                'GLM_INVALID_RESULT',
+              throw this.error(
+                'INVALID_RESULT',
                 'Claude Code report failed after ' +
                   MAX_REPORT_ATTEMPTS +
                   ' attempts: ' +
@@ -2092,7 +2152,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
         break;
       }
       if (result === undefined || built === undefined)
-        throw new ClaudeCodeHarnessError('GLM_INVALID_RESULT', 'Claude Code produced no report.');
+        throw this.error('INVALID_RESULT', 'Claude Code produced no report.');
       const attempt = built;
       yield event(request.agentRunId, { type: 'agent.message', message: result.summary });
       for (const check of result.checks) {
@@ -2135,7 +2195,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       for (const limitation of result.limitations)
         yield event(request.agentRunId, {
           type: 'warning',
-          code: 'GLM_LIMITATION',
+          code: eventCode(this.profile, 'LIMITATION'),
           message: limitation,
         });
       // Actual turn accounting: every planning attempt + investigation +
@@ -2181,15 +2241,9 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
                     text,
                   )
                 )
-                  return new ClaudeCodeHarnessError(
-                    'GLM_AUTH_FAILED',
-                    redactDiagnostic(cause, this.secrets),
-                  );
+                  return this.error('AUTH_FAILED', redactDiagnostic(cause, this.secrets));
                 if (/sandbox/i.test(text))
-                  return new ClaudeCodeHarnessError(
-                    'GLM_SANDBOX_UNAVAILABLE',
-                    redactDiagnostic(cause, this.secrets),
-                  );
+                  return this.error('SANDBOX_UNAVAILABLE', redactDiagnostic(cause, this.secrets));
                 return this.classifyTurnFailure(cause, 'run');
               })();
       // A failed report must not erase an investigation that finished: keep what each check concluded.
@@ -2225,11 +2279,7 @@ export class ClaudeCodeHarnessAdapter implements HarnessAdapter {
       if (turn !== undefined) await turn.abort().catch(() => undefined);
       await this.dispose();
     } catch (cause) {
-      throw new ClaudeCodeHarnessError(
-        'GLM_CANCEL_FAILED',
-        redactDiagnostic(cause, this.secrets),
-        true,
-      );
+      throw this.error('CANCEL_FAILED', redactDiagnostic(cause, this.secrets), true);
     }
   }
 
@@ -2266,4 +2316,18 @@ function sumUsage(first: AgentUsage | undefined, second: AgentUsage): AgentUsage
     turns: add(first.turns, second.turns),
     durationMs: add(first.durationMs, second.durationMs),
   };
+}
+
+/** The Claude agent: Claude Code talking to Anthropic. */
+export class ClaudeAgentHarnessAdapter extends ClaudeCodeHarnessAdapter {
+  constructor(options: ClaudeCodeHarnessAdapterOptions = {}) {
+    super(CLAUDE_AGENT_PROFILE, options);
+  }
+}
+
+/** The GLM agent: Claude Code talking to Z.AI. */
+export class GlmHarnessAdapter extends ClaudeCodeHarnessAdapter {
+  constructor(options: ClaudeCodeHarnessAdapterOptions = {}) {
+    super(GLM_AGENT_PROFILE, options);
+  }
 }

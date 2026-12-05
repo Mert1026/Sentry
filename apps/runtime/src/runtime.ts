@@ -49,19 +49,18 @@ import {
   resolveInstalledDshPackage,
 } from '@qa/harness-deepseek';
 import {
+  createClaudeRegistration,
   createGlmRegistration,
+  claudeCredentialKind,
   resolveClaudeExecutableIdentity,
+  resolveClaudeRuntime,
   resolveGlmRuntime,
   validateGlmEndpoint,
   classifyClaudeCodeVersion,
   CLAUDE_CODE_TESTED_VERSION,
+  GLM_AGENT_PROFILE,
   type ClaudeExecutableIdentity,
 } from '@qa/harness-claude-code';
-import {
-  createClaudeRegistration,
-  claudeCredentialKind,
-  resolveClaudeRuntime,
-} from '@qa/harness-claude';
 import { HarnessAdapterRegistry } from '@qa/harness-protocol';
 import {
   AGENT_STOP_IDLE_SETTING,
@@ -1309,13 +1308,13 @@ export class SentryRuntimeHost {
 
   // ---- doctors / system (all inside the Linux runtime) ----
   async environmentDoctors(): Promise<unknown> {
-    const [{ doctorOpenCode }, { doctorDeepSeek }, { doctorGlm }, { doctorClaude }] =
-      await Promise.all([
+    const [{ doctorOpenCode }, { doctorDeepSeek }, { doctorGlm, doctorClaude }] = await Promise.all(
+      [
         import('@qa/harness-opencode'),
         import('@qa/harness-deepseek'),
         import('@qa/harness-claude-code'),
-        import('@qa/harness-claude'),
-      ]);
+      ],
+    );
     // Sandbox prerequisites for the fail-closed GLM sandbox, probed here
     // (not in harness code): presence + versions + a minimal no-model
     // bubblewrap init smoke. Never throws; unknown means unverified.
@@ -1544,7 +1543,7 @@ export class SentryRuntimeHost {
     env: NodeJS.ProcessEnv,
   ): Promise<{ identity: ClaudeExecutableIdentity | undefined; windowsMounted: boolean }> {
     try {
-      const identity = await resolveClaudeExecutableIdentity(executable, env);
+      const identity = await resolveClaudeExecutableIdentity(GLM_AGENT_PROFILE, executable, env);
       return { identity, windowsMounted: identity.isWindowsMounted };
     } catch (cause) {
       const code = (cause as { code?: unknown } | null)?.code;

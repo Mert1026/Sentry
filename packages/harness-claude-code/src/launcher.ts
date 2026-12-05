@@ -87,14 +87,10 @@ export class DirectClaudeProcessLauncher implements ClaudeProcessLauncher {
   }
 }
 
-const ISOLATED_UNIT_PREFIX = 'sentry-glm-';
-
-/** Deterministic-safe unique unit name: fixed prefix + pid + randomness.
+/** Deterministic-safe unique unit name: the agent's fixed prefix + pid + randomness.
  *  Never embeds prompts, paths, models, or any untrusted content. */
-export function mintIsolatedUnitName(): string {
-  return (
-    ISOLATED_UNIT_PREFIX + String(process.pid) + '-' + randomUUID().slice(0, 8).replace(/-/g, '')
-  );
+export function mintIsolatedUnitName(prefix = 'sentry-claude-'): string {
+  return prefix + String(process.pid) + '-' + randomUUID().slice(0, 8).replace(/-/g, '');
 }
 
 /** Remove systemd-run client lifecycle lines (never program output). */
@@ -169,13 +165,15 @@ export class SystemdIsolatedClaudeProcessLauncher implements ClaudeProcessLaunch
       readonly systemdRun?: string;
       readonly systemctl?: string;
       readonly mintUnitName?: () => string;
+      /** The agent's unit prefix (profile.unitPrefix); ignored when mintUnitName is given. */
+      readonly unitPrefix?: string;
     } = {},
   ) {}
 
   launch(input: ClaudeLaunchInput): OwnedClaudeProcess {
     const systemdRun = this.options.systemdRun ?? 'systemd-run';
     const systemctl = this.options.systemctl ?? 'systemctl';
-    const unitName = (this.options.mintUnitName ?? mintIsolatedUnitName)();
+    const unitName = this.options.mintUnitName?.() ?? mintIsolatedUnitName(this.options.unitPrefix);
     // argv carries --setenv NAMES only: values travel from this process'
     // env into the unit (see launch() env merge below), never through
     // process listings, unit metadata, or logs.

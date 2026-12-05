@@ -131,7 +131,7 @@ and [security model](security/V1_THREAT_MODEL.md).
 
 ## Agent operational history
 
-Agent instructions and .superharness remain active. Their original pre-release
+Agent working notes (.superharness) are kept locally and are no longer tracked. Their original pre-release
 [handoff](https://github.com/Mert1026/Sentry/blob/v1.0.0/.superharness/handoff.md),
 [ledger](https://github.com/Mert1026/Sentry/blob/v1.0.0/.superharness/ledger.md) and
 [task status](https://github.com/Mert1026/Sentry/blob/v1.0.0/.superharness/task-status.md)

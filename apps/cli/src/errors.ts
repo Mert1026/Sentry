@@ -4,7 +4,7 @@ import { RunEngineError } from '@qa/run-engine';
 import { HarnessProtocolError } from '@qa/harness-protocol';
 import { OpenCodeHarnessError } from '@qa/harness-opencode';
 import { DeepSeekHarnessError } from '@qa/harness-deepseek';
-import { ClaudeCodeHarnessError } from '@qa/harness-claude-code';
+import { ClaudeCodeHarnessError, type ClaudeCodeHarnessErrorCode } from '@qa/harness-claude-code';
 import {
   CLI_CONTRACT_VERSION,
   CliErrorEnvelopeSchema,
@@ -17,6 +17,12 @@ import { CliUsageError } from './arguments.js';
 
 import { RETRYABLE } from './exit-codes.js';
 export { CLI_EXIT, errorExitCode } from './exit-codes.js';
+
+type GlmHarnessErrorCode = Exclude<ClaudeCodeHarnessErrorCode, `CLAUDE_${string}`>;
+
+function isGlmCode(code: ClaudeCodeHarnessErrorCode): code is GlmHarnessErrorCode {
+  return !code.startsWith('CLAUDE_');
+}
 
 function bounded(message: string): string {
   return message.replace(/[\r\n\t]+/g, ' ').slice(0, 1000) || 'Sentry command failed';
@@ -89,7 +95,16 @@ function canonicalError(cause: unknown): CliError {
   // Vendor harness errors pass through with their typed codes so single-
   // stack failures stay diagnosable instead of collapsing to
   // INTERNAL_ERROR.
-  if (cause instanceof DeepSeekHarnessError || cause instanceof ClaudeCodeHarnessError) {
+  if (cause instanceof DeepSeekHarnessError) {
+    return {
+      code: cause.code,
+      message: bounded(cause.message),
+      retryable: cause.retryable,
+    };
+  }
+  // The CLI drives the GLM agent; its codes are part of the CLI contract. The Claude agent's
+  // CLAUDE_* codes are not, so those fall through to the generic error below.
+  if (cause instanceof ClaudeCodeHarnessError && isGlmCode(cause.code)) {
     return {
       code: cause.code,
       message: bounded(cause.message),

@@ -157,6 +157,8 @@ export interface ClaudeSpawnSpec {
    */
   readonly homeDir?: string;
   readonly environment: NodeJS.ProcessEnv;
+  /** The agent profile's spawn defaults; anything in `environment` overrides them. */
+  readonly defaultEnvironment?: Readonly<Record<string, string>>;
   readonly modelId: string;
   /** Reasoning effort for this agent's turns (`--effort`); absent keeps the provider default. */
   readonly effort?: string;
@@ -289,7 +291,7 @@ export function buildClaudeArgs(input: {
     // stay denied (persistent automation is outside the QA mission).
     // Enter/ExitWorktree stay denied (Sentry owns workspaces). Skill
     // stays denied (uncontrolled host capability loading). Artifact stays
-    // denied: newer Claude Code artifact tool with no QA use; the Z.AI
+    // denied: newer Claude Code artifact tool with no QA use; the Anthropic
     // Anthropic-compatible route rejects tool types outside its supported
     // vocabulary, so exposing it risks provider 400s for zero benefit.
     // WebFetch and WebSearch are ALLOWED: normal investigative QA tools,
@@ -536,7 +538,7 @@ class LiveClaudeTurn implements ClaudeTurnStream {
     // A failed turn must not linger. For unit-backed turns this ALSO
     // stops the transient service/cgroup: killing only the systemd-run
     // client would orphan the unit (verified live: init-timeout left
-    // sentry-glm-* running). terminateOwnedChild is idempotent (unit
+    // sentry-claude-* / sentry-glm-* running). terminateOwnedChild is idempotent (unit
     // entry deleted on first use; handle kills are caught), so the
     // abort()/close() paths that already terminated simply no-op here.
     // Fire-and-forget: settlement must never wait on unit stop; the
@@ -660,7 +662,7 @@ function spawnOwnedClaudeTurn(
  * Spawn environment for the Claude parent process. The subprocess scrub
  * flag is FORCED (caller input cannot disable it): model-controlled
  * Bash/hooks/MCP children must not inherit provider credentials.
- * Verified live with a test-only sentinel during the GLM smoke.
+ * Verified live with a test-only sentinel during the Claude smoke.
  *
  * HOME is FORCED to the Sentry-owned ephemeral home when the spec
  * carries one (production always does): an inherited Windows-mounted
@@ -670,6 +672,9 @@ function spawnOwnedClaudeTurn(
  */
 export function buildClaudeSpawnEnv(spec: ClaudeSpawnSpec): NodeJS.ProcessEnv {
   return {
+    // The agent's defaults (for example the Claude agent's higher output cap); an explicit value
+    // in spec.environment still wins.
+    ...spec.defaultEnvironment,
     ...spec.environment,
     ...(spec.homeDir === undefined ? {} : { HOME: spec.homeDir }),
     CLAUDE_CONFIG_DIR: spec.configDir,

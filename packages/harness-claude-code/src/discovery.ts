@@ -2,34 +2,72 @@ import { spawn } from 'node:child_process';
 import { release } from 'node:os';
 import { nowIsoTimestamp } from '@qa/shared';
 import type { HarnessHealthResult } from '@qa/harness-protocol';
-import { buildClaudeChildEnvironment } from './environment.js';
+import {
+  buildClaudeChildEnvironment,
+  claudeAuthMode,
+  claudeCredentialKind,
+} from './environment.js';
 import { CLAUDE_CODE_TESTED_VERSION, classifyClaudeCodeVersion } from './sdk.js';
-import { ClaudeCodeHarnessError } from './errors.js';
+import { ClaudeCodeHarnessError, isClaudeCodeError, type ClaudeCodeErrorKind } from './errors.js';
+import {
+  CLAUDE_AGENT_PROFILE,
+  GLM_AGENT_PROFILE,
+  errorCode,
+  settingName,
+  type ClaudeCodeAgentProfile,
+} from './profile.js';
 import { redactDiagnostic, secretValues } from './redaction.js';
 
-export type GlmAgentReadiness =
-  'unconfigured' | 'configured' | 'ready' | 'degraded' | 'unavailable';
+function harnessError(
+  profile: ClaudeCodeAgentProfile,
+  kind: ClaudeCodeErrorKind,
+  message: string,
+  retryable?: boolean,
+): ClaudeCodeHarnessError {
+  return new ClaudeCodeHarnessError(errorCode(profile, kind), message, retryable);
+}
 
-export interface GlmReadinessSummary {
-  readonly readiness: GlmAgentReadiness;
+export type ClaudeCodeAgentReadiness =
+  'unconfigured' | 'configured' | 'ready' | 'degraded' | 'unavailable';
+export type ClaudeAgentReadiness = ClaudeCodeAgentReadiness;
+export type GlmAgentReadiness = ClaudeCodeAgentReadiness;
+
+export interface ClaudeCodeReadinessSummary {
+  readonly readiness: ClaudeCodeAgentReadiness;
   readonly configured: boolean;
   readonly binaryAvailable: boolean;
   readonly runtimeVerified: boolean;
 }
+export type ClaudeReadinessSummary = ClaudeCodeReadinessSummary;
+export type GlmReadinessSummary = ClaudeCodeReadinessSummary;
 
-let runtimeVerifiedThisProcess = false;
+/** Agents with a live Claude Code session that succeeded in this process. */
+const runtimeVerifiedThisProcess = new Set<ClaudeCodeAgentProfile['agent']>();
 
-export function markGlmRuntimeVerified(): void {
-  runtimeVerifiedThisProcess = true;
+export function markRuntimeVerified(profile: ClaudeCodeAgentProfile): void {
+  runtimeVerifiedThisProcess.add(profile.agent);
 }
 
-export function glmReadinessFromChecks(input: {
+export const markClaudeRuntimeVerified = (): void => markRuntimeVerified(CLAUDE_AGENT_PROFILE);
+export const markGlmRuntimeVerified = (): void => markRuntimeVerified(GLM_AGENT_PROFILE);
+
+export interface ReadinessChecks {
   readonly modelOk: boolean;
   readonly binaryOk: boolean;
   readonly runtimeVerified?: boolean;
   readonly realWarning?: boolean;
-}): GlmReadinessSummary {
-  const verified = input.runtimeVerified ?? runtimeVerifiedThisProcess;
+}
+
+export const claudeReadinessFromChecks = (input: ReadinessChecks): ClaudeCodeReadinessSummary =>
+  readinessFromChecks(CLAUDE_AGENT_PROFILE, input);
+export const glmReadinessFromChecks = (input: ReadinessChecks): ClaudeCodeReadinessSummary =>
+  readinessFromChecks(GLM_AGENT_PROFILE, input);
+
+export function readinessFromChecks(
+  profile: ClaudeCodeAgentProfile,
+  input: ReadinessChecks,
+): ClaudeCodeReadinessSummary {
+  const verified = input.runtimeVerified ?? runtimeVerifiedThisProcess.has(profile.agent);
   if (!input.modelOk) {
     return {
       readiness: 'unconfigured',
@@ -65,15 +103,26 @@ export function glmReadinessFromChecks(input: {
   };
 }
 
-export interface GlmRuntimeConfiguration {
+export interface ClaudeCodeRuntimeConfiguration {
   readonly executable: string;
   readonly modelId: string;
   readonly provider: string;
   readonly discoverySource: 'explicit' | 'environment' | 'path';
 }
+export type ClaudeRuntimeConfiguration = ClaudeCodeRuntimeConfiguration;
+export type GlmRuntimeConfiguration = ClaudeCodeRuntimeConfiguration;
 
-/** A model ID alone cannot route Claude Code to Z.AI. Never use its default API. */
-export function assertGlmEndpointConfigured(environment: NodeJS.ProcessEnv = process.env): void {
+/**
+ * The Claude agent always talks to Anthropic itself: its child environment never carries a custom
+ * endpoint (ANTHROPIC_BASE_URL belongs to the GLM agent and is stripped, see profile.ts), so there
+ * is nothing to validate. GLM needs a trusted Z.AI endpoint: a model id alone cannot route Claude
+ * Code there, and it must never fall back to Claude Code's default Anthropic API.
+ */
+export function assertEndpointConfigured(
+  profile: ClaudeCodeAgentProfile,
+  environment: NodeJS.ProcessEnv = process.env,
+): void {
+  if (profile.agent === 'claude') return;
   const candidate = environment.ANTHROPIC_BASE_URL?.trim();
   let valid = false;
   if (candidate) {
@@ -90,24 +139,24 @@ export function assertGlmEndpointConfigured(environment: NodeJS.ProcessEnv = pro
     }
   }
   if (!valid) {
-    throw new ClaudeCodeHarnessError(
-      'GLM_START_FAILED',
+    throw harnessError(
+      profile,
+      'START_FAILED',
       'GLM provider endpoint is not configured. Set ANTHROPIC_BASE_URL to a trusted Z.AI Anthropic-compatible endpoint (for example https://api.z.ai/api/anthropic).',
     );
   }
 }
 
 /**
- * Non-throwing form of assertGlmEndpointConfigured for readiness/doctor
- * surfaces: identical policy (the assertion is the single source of truth),
- * safe reason string, no network, no secrets (hostnames only).
+ * Non-throwing form of assertEndpointConfigured for readiness/doctor surfaces: identical policy
+ * (the assertion is the single source of truth), safe reason string, no network, no secrets.
  */
-export function validateGlmEndpoint(environment: NodeJS.ProcessEnv = process.env): {
-  readonly valid: boolean;
-  readonly reason?: string;
-} {
+export function validateEndpoint(
+  profile: ClaudeCodeAgentProfile,
+  environment: NodeJS.ProcessEnv = process.env,
+): { readonly valid: boolean; readonly reason?: string } {
   try {
-    assertGlmEndpointConfigured(environment);
+    assertEndpointConfigured(profile, environment);
     return { valid: true };
   } catch (cause) {
     return {
@@ -115,41 +164,82 @@ export function validateGlmEndpoint(environment: NodeJS.ProcessEnv = process.env
       reason:
         cause instanceof Error
           ? cause.message.slice(0, 300)
-          : 'GLM provider endpoint is not configured',
+          : profile.label + ' provider endpoint is not configured',
     };
   }
 }
 
 /** Sentry uses an isolated Claude config directory, so host login state is not inherited. */
-export function assertGlmAuthConfigured(environment: NodeJS.ProcessEnv = process.env): void {
-  if (!environment.ANTHROPIC_AUTH_TOKEN?.trim()) {
-    throw new ClaudeCodeHarnessError(
-      'GLM_AUTH_FAILED',
-      'GLM provider credential is not configured. Set ANTHROPIC_AUTH_TOKEN.',
+export function assertAuthConfigured(
+  profile: ClaudeCodeAgentProfile,
+  environment: NodeJS.ProcessEnv = process.env,
+): void {
+  if (profile.agent === 'glm') {
+    if (!environment.ANTHROPIC_AUTH_TOKEN?.trim()) {
+      throw harnessError(
+        profile,
+        'AUTH_FAILED',
+        'GLM provider credential is not configured. Set ANTHROPIC_AUTH_TOKEN.',
+      );
+    }
+    return;
+  }
+  if (claudeCredentialKind(environment) === undefined) {
+    throw harnessError(
+      profile,
+      'AUTH_FAILED',
+      claudeAuthMode(environment) === 'account'
+        ? 'Claude account is not signed in. Use "Sign in with Claude" in Settings → Providers.'
+        : 'Claude credential is not configured. Add an Anthropic API key in Settings → Providers, or sign in with your Claude account.',
     );
   }
 }
 
-export function resolveGlmRuntime(
-  input: {
-    readonly executable?: string;
-    readonly modelId?: string;
-    readonly provider?: string;
-    readonly environment?: NodeJS.ProcessEnv;
-  } = {},
-): GlmRuntimeConfiguration {
+export const assertClaudeEndpointConfigured = (environment?: NodeJS.ProcessEnv): void =>
+  assertEndpointConfigured(CLAUDE_AGENT_PROFILE, environment);
+export const assertGlmEndpointConfigured = (environment?: NodeJS.ProcessEnv): void =>
+  assertEndpointConfigured(GLM_AGENT_PROFILE, environment);
+export const validateClaudeEndpoint = (environment?: NodeJS.ProcessEnv) =>
+  validateEndpoint(CLAUDE_AGENT_PROFILE, environment);
+export const validateGlmEndpoint = (environment?: NodeJS.ProcessEnv) =>
+  validateEndpoint(GLM_AGENT_PROFILE, environment);
+export const assertClaudeAuthConfigured = (environment?: NodeJS.ProcessEnv): void =>
+  assertAuthConfigured(CLAUDE_AGENT_PROFILE, environment);
+export const assertGlmAuthConfigured = (environment?: NodeJS.ProcessEnv): void =>
+  assertAuthConfigured(GLM_AGENT_PROFILE, environment);
+
+export interface ClaudeCodeRuntimeInput {
+  readonly executable?: string;
+  readonly modelId?: string;
+  readonly provider?: string;
+  readonly environment?: NodeJS.ProcessEnv;
+}
+
+export const resolveClaudeRuntime = (input?: ClaudeCodeRuntimeInput) =>
+  resolveAgentRuntime(CLAUDE_AGENT_PROFILE, input);
+export const resolveGlmRuntime = (input?: ClaudeCodeRuntimeInput) =>
+  resolveAgentRuntime(GLM_AGENT_PROFILE, input);
+
+export function resolveAgentRuntime(
+  profile: ClaudeCodeAgentProfile,
+  input: ClaudeCodeRuntimeInput = {},
+): ClaudeCodeRuntimeConfiguration {
   const environment = input.environment ?? process.env;
   const explicit = input.executable?.trim();
   const fromEnvironment = environment.SENTRY_CLAUDE_BINARY?.trim();
-  const modelId = input.modelId?.trim() || environment.SENTRY_GLM_MODEL?.trim();
+  const modelSetting = settingName(profile, 'MODEL');
+  const modelId = input.modelId?.trim() || environment[modelSetting]?.trim();
   if (modelId === undefined || modelId.length === 0) {
-    throw new ClaudeCodeHarnessError(
-      'GLM_MODEL_NOT_CONFIGURED',
-      'GLM model is not configured. Set SENTRY_GLM_MODEL to an exact model id.',
+    throw harnessError(
+      profile,
+      'MODEL_NOT_CONFIGURED',
+      profile.label + ' model is not configured. Set ' + modelSetting + ' to an exact model id.',
     );
   }
   const provider =
-    input.provider?.trim() || environment.SENTRY_GLM_PROVIDER?.trim() || 'zai-anthropic';
+    input.provider?.trim() ||
+    environment[settingName(profile, 'PROVIDER')]?.trim() ||
+    profile.provider;
   return {
     executable: explicit || fromEnvironment || 'claude',
     modelId,
@@ -266,11 +356,12 @@ async function isWindowsShimContent(path: string): Promise<boolean> {
  * string, PATH-resolved path, filesystem realpath, probed version, and
  * platform/WSL facts. Persist only this metadata (never credentials).
  *
- * Throws GLM_CLAUDE_RUNTIME_MISMATCH when a Linux/WSL Sentry process
+ * Throws the agent's RUNTIME_MISMATCH error (CLAUDE_ / GLM_CLAUDE_) when a Linux/WSL Sentry process
  * would launch a Windows-mounted executable or shim: mixed
  * Windows/Linux Claude execution is never allowed silently.
  */
 export async function resolveClaudeExecutableIdentity(
+  profile: ClaudeCodeAgentProfile,
   executable: string,
   environment: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
@@ -308,7 +399,7 @@ export async function resolveClaudeExecutableIdentity(
   }
   let version: string | undefined;
   try {
-    version = await probeClaudeExecutable(executable, environment);
+    version = await probeClaudeExecutable(profile, executable, environment);
   } catch {
     version = undefined;
   }
@@ -341,8 +432,9 @@ export async function resolveClaudeExecutableIdentity(
     isWindowsMounted: windowsMounted,
   };
   if (platform !== 'win32' && identity.isWindowsMounted) {
-    throw new ClaudeCodeHarnessError(
-      'GLM_CLAUDE_RUNTIME_MISMATCH',
+    throw harnessError(
+      profile,
+      'RUNTIME_MISMATCH',
       'Claude Code executable resolves to Windows-mounted state (' +
         resolved +
         '); Sentry on Linux/WSL requires a native Linux Claude binary. ' +
@@ -429,6 +521,8 @@ export async function probeClaudeWslMountIsolation(
     readonly environment?: NodeJS.ProcessEnv;
     readonly platform?: NodeJS.Platform;
     readonly timeoutMs?: number;
+    /** The agent's unit prefix (profile.unitPrefix), so probe units are named after it. */
+    readonly unitPrefix?: string;
   } = {},
 ): Promise<ClaudeWslIsolationReport> {
   const platform = input.platform ?? process.platform;
@@ -509,7 +603,12 @@ export async function probeClaudeWslMountIsolation(
         resolve({ exit: code ?? undefined, stderr: stderr.trim().slice(0, 300) });
       });
     });
-  const tag = 'sentry-glm-preflight-' + String(process.pid) + '-' + Date.now().toString(36);
+  const tag =
+    (input.unitPrefix ?? CLAUDE_AGENT_PROFILE.unitPrefix) +
+    'preflight-' +
+    String(process.pid) +
+    '-' +
+    Date.now().toString(36);
   const bare = await runProbeUnit(tag + '-bare', [], '/usr/bin/true', []);
   if (bare.exit !== 0) {
     return {
@@ -572,6 +671,7 @@ export async function probeClaudeWslMountIsolation(
 }
 
 export async function probeClaudeExecutable(
+  profile: ClaudeCodeAgentProfile,
   executable: string,
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<string> {
@@ -595,8 +695,9 @@ export async function probeClaudeExecutable(
       // harness error, never a raw system error.
       const code = (cause as NodeJS.ErrnoException | undefined)?.code;
       reject(
-        new ClaudeCodeHarnessError(
-          code === 'ENOENT' ? 'GLM_BINARY_NOT_FOUND' : 'GLM_START_FAILED',
+        harnessError(
+          profile,
+          code === 'ENOENT' ? 'BINARY_NOT_FOUND' : 'START_FAILED',
           code === 'ENOENT'
             ? 'Claude Code executable was not found: ' + executable
             : redactDiagnostic(cause, secretValues(environment)),
@@ -617,8 +718,9 @@ export async function probeClaudeExecutable(
       settled = true;
       child.kill();
       reject(
-        new ClaudeCodeHarnessError(
-          'GLM_START_FAILED',
+        harnessError(
+          profile,
+          'START_FAILED',
           'Claude Code --version did not complete within 5 seconds.',
           true,
         ),
@@ -629,8 +731,9 @@ export async function probeClaudeExecutable(
       settled = true;
       clearTimeout(timer);
       reject(
-        new ClaudeCodeHarnessError(
-          cause.code === 'ENOENT' ? 'GLM_BINARY_NOT_FOUND' : 'GLM_START_FAILED',
+        harnessError(
+          profile,
+          cause.code === 'ENOENT' ? 'BINARY_NOT_FOUND' : 'START_FAILED',
           cause.code === 'ENOENT'
             ? 'Claude Code executable was not found: ' + executable
             : redactDiagnostic(cause, secretValues(environment)),
@@ -644,8 +747,9 @@ export async function probeClaudeExecutable(
       clearTimeout(timer);
       if (code !== 0) {
         reject(
-          new ClaudeCodeHarnessError(
-            'GLM_START_FAILED',
+          harnessError(
+            profile,
+            'START_FAILED',
             redactDiagnostic(
               stderr || 'Claude Code --version exited with code ' + String(code),
               secretValues(environment),
@@ -665,52 +769,62 @@ export async function probeClaudeExecutable(
   });
 }
 
-export async function doctorGlm(
-  input: {
-    readonly executable?: string;
-    readonly modelId?: string;
-    readonly provider?: string;
-    readonly environment?: NodeJS.ProcessEnv;
-  } = {},
-): Promise<
-  HarnessHealthResult & {
-    readonly executable?: string;
-    readonly executableVersion?: string;
-    readonly modelId?: string;
-    readonly provider?: string;
-    readonly sdkVersion?: string;
-    readonly readiness?: GlmAgentReadiness;
-    readonly configured?: boolean;
-    readonly binaryAvailable?: boolean;
-    readonly runtimeVerified?: boolean;
-  }
-> {
+export type ClaudeCodeDoctorResult = HarnessHealthResult & {
+  readonly executable?: string;
+  readonly executableVersion?: string;
+  readonly modelId?: string;
+  readonly provider?: string;
+  readonly sdkVersion?: string;
+  readonly readiness?: ClaudeCodeAgentReadiness;
+  readonly configured?: boolean;
+  readonly binaryAvailable?: boolean;
+  readonly runtimeVerified?: boolean;
+};
+
+export const doctorClaude = (input?: ClaudeCodeRuntimeInput): Promise<ClaudeCodeDoctorResult> =>
+  doctorAgent(CLAUDE_AGENT_PROFILE, input);
+export const doctorGlm = (input?: ClaudeCodeRuntimeInput): Promise<ClaudeCodeDoctorResult> =>
+  doctorAgent(GLM_AGENT_PROFILE, input);
+
+export async function doctorAgent(
+  profile: ClaudeCodeAgentProfile,
+  input: ClaudeCodeRuntimeInput = {},
+): Promise<ClaudeCodeDoctorResult> {
   const environment = input.environment ?? process.env;
   const checks: Array<{ name: string; status: 'pass' | 'fail' | 'warn'; message?: string }> = [];
-  let runtime: GlmRuntimeConfiguration | undefined;
+  let runtime: ClaudeCodeRuntimeConfiguration | undefined;
   try {
-    runtime = resolveGlmRuntime({ ...input, environment });
+    runtime = resolveAgentRuntime(profile, { ...input, environment });
     checks.push({ name: 'model', status: 'pass', message: runtime.modelId });
     checks.push({ name: 'provider', status: 'pass', message: runtime.provider });
   } catch (cause) {
     checks.push({ name: 'model', status: 'fail', message: redactDiagnostic(cause) });
   }
   try {
-    assertGlmEndpointConfigured(environment);
+    assertEndpointConfigured(profile, environment);
     checks.push({
       name: 'endpoint',
       status: 'pass',
-      message: 'ANTHROPIC_BASE_URL is configured; live routing remains unverified.',
+      message:
+        profile.agent === 'claude'
+          ? 'Fixed route: Claude Code to Anthropic (no custom endpoint).'
+          : 'ANTHROPIC_BASE_URL is configured; live routing remains unverified.',
     });
   } catch (cause) {
     checks.push({ name: 'endpoint', status: 'fail', message: redactDiagnostic(cause) });
   }
   try {
-    assertGlmAuthConfigured(environment);
+    assertAuthConfigured(profile, environment);
     checks.push({
       name: 'authentication',
       status: 'pass',
-      message: 'ANTHROPIC_AUTH_TOKEN is set; validity remains unverified until a live session.',
+      message:
+        (profile.agent === 'glm'
+          ? 'ANTHROPIC_AUTH_TOKEN is set'
+          : claudeCredentialKind(environment) === 'api-key'
+            ? 'ANTHROPIC_API_KEY is set'
+            : 'CLAUDE_CODE_OAUTH_TOKEN is set') +
+        '; validity remains unverified until a live session.',
     });
   } catch (cause) {
     checks.push({ name: 'authentication', status: 'fail', message: redactDiagnostic(cause) });
@@ -720,10 +834,10 @@ export async function doctorGlm(
   let executableVersion: string | undefined;
   let executableIdentity: ClaudeExecutableIdentity | undefined;
   try {
-    executableIdentity = await resolveClaudeExecutableIdentity(executable, environment);
+    executableIdentity = await resolveClaudeExecutableIdentity(profile, executable, environment);
     executableVersion = executableIdentity.version;
     if (executableVersion === undefined)
-      executableVersion = await probeClaudeExecutable(executable, environment);
+      executableVersion = await probeClaudeExecutable(profile, executable, environment);
     checks.push({
       name: 'binary',
       status: 'pass',
@@ -734,18 +848,18 @@ export async function doctorGlm(
         (executableIdentity.isWsl ? ' (WSL)' : ''),
     });
   } catch (cause) {
-    if (cause instanceof ClaudeCodeHarnessError && cause.code === 'GLM_CLAUDE_RUNTIME_MISMATCH') {
+    if (isClaudeCodeError(cause, 'RUNTIME_MISMATCH')) {
       checks.push({ name: 'binary', status: 'fail', message: redactDiagnostic(cause) });
     } else {
       try {
-        executableVersion = await probeClaudeExecutable(executable, environment);
+        executableVersion = await probeClaudeExecutable(profile, executable, environment);
         checks.push({ name: 'binary', status: 'pass', message: executableVersion });
       } catch (inner) {
         checks.push({ name: 'binary', status: 'fail', message: redactDiagnostic(inner) });
       }
     }
   }
-  const child = buildClaudeChildEnvironment({ source: environment });
+  const child = buildClaudeChildEnvironment(profile, { source: environment });
   // Safe isolation metadata (names only, never values): headless worker
   // must not inherit Windows profile or IDE-bridge state on Linux.
   const hostileProfile = child.blockedNames.filter((name) =>
@@ -799,7 +913,11 @@ export async function doctorGlm(
   // isolation they explain why a direct launch must not proceed.
   let isolation: ClaudeWslIsolationReport;
   try {
-    isolation = await probeClaudeWslMountIsolation({ executable, environment });
+    isolation = await probeClaudeWslMountIsolation({
+      executable,
+      environment,
+      unitPrefix: profile.unitPrefix,
+    });
   } catch {
     isolation = { status: 'unavailable', reason: 'isolation preflight threw unexpectedly' };
   }
@@ -859,7 +977,7 @@ export async function doctorGlm(
           : 'Sandbox: unverified. Run the real WSL Bash smoke (`printf sentry-bash-ok` inside Claude/bwrap) ' +
             'before trusting Bash; Sentry passes no sandbox-disable flags.',
   });
-  if (!runtimeVerifiedThisProcess) {
+  if (!runtimeVerifiedThisProcess.has(profile.agent)) {
     checks.push({
       name: 'runtime',
       status: 'warn',
@@ -872,7 +990,7 @@ export async function doctorGlm(
     (check) => check.name === 'authentication' && check.status === 'pass',
   );
   const binaryOk = checks.some((check) => check.name === 'binary' && check.status === 'pass');
-  const readiness = glmReadinessFromChecks({
+  const readiness = readinessFromChecks(profile, {
     modelOk: modelOk && endpointOk && authenticationOk,
     binaryOk,
   });
