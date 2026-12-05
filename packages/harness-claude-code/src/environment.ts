@@ -2,16 +2,46 @@
  * Sanitized child environment for the Claude Code worker process.
  *
  * Raw `process.env` is never forwarded. The allowlist covers OS process
- * execution plus documented Claude Code / Z.AI provider variables.
+ * execution plus documented Claude Code variables and the agent's own provider
+ * variables (see profile.ts).
  * Only variable NAMES are ever reported; values stay in memory for spawn.
  *
  * Credential model (verified against Claude Code 2.1.270 on the host):
- * - The Z.AI authorization credential enters the Claude PARENT process env
- *   (exact name allowlisted below) so the provider call can authenticate.
+ * - The provider credential enters the Claude PARENT process env (exact names
+ *   from the agent profile) so the provider call can authenticate.
  * - Model-controlled Bash/hooks/MCP children must not inherit it: Sentry
  *   sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` and verifies absence with a
  *   test-only sentinel (never the real credential).
  */
+import { settingName, type ClaudeCodeAgentProfile } from './profile.js';
+
+/**
+ * Claude agent only: which sign-in the person chose (Settings → Providers), their API key or their
+ * Claude account.
+ */
+export function claudeAuthMode(
+  environment: NodeJS.ProcessEnv = process.env,
+): 'key' | 'account' | undefined {
+  const mode = environment.SENTRY_ANTHROPIC_AUTH?.trim().toLowerCase();
+  return mode === 'key' || mode === 'account' ? mode : undefined;
+}
+
+/**
+ * The credential this agent will use. The chosen sign-in decides: with "account" only the Claude
+ * account token counts, with "key" only the API key. With no choice made, an API key wins.
+ */
+export function claudeCredentialKind(
+  environment: NodeJS.ProcessEnv = process.env,
+): 'api-key' | 'oauth-token' | undefined {
+  const mode = claudeAuthMode(environment);
+  const key = Boolean(environment.ANTHROPIC_API_KEY?.trim());
+  const token = Boolean(environment.CLAUDE_CODE_OAUTH_TOKEN?.trim());
+  if (mode === 'account') return token ? 'oauth-token' : undefined;
+  if (mode === 'key') return key ? 'api-key' : undefined;
+  if (key) return 'api-key';
+  return token ? 'oauth-token' : undefined;
+}
+
 export interface ClaudeChildEnvironmentInput {
   readonly source?: NodeJS.ProcessEnv;
   readonly platform?: NodeJS.Platform;
@@ -39,32 +69,14 @@ const BASE_RUNTIME_NAMES = [
   'TERM',
   'TZ',
   'NODE_PATH',
-  'SENTRY_GLM_MODEL',
   'SENTRY_CLAUDE_BINARY',
 ] as const;
 
-/** Explicit Claude Code / Z.AI configuration names (non-secret). */
+/** Claude Code configuration prefixes (non-secret); exact provider names come from the profile. */
 const CLAUDE_CONFIG_PREFIXES = ['CLAUDE_CODE_', 'CLAUDE_'] as const;
-
-const EXPLICIT_CLAUDE_NAMES = [
-  'ANTHROPIC_BASE_URL',
-  'ANTHROPIC_MODEL',
-  'ANTHROPIC_AUTH_TOKEN',
-  'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB',
-  'CLAUDE_CODE_DISABLE_BUILTIN_AGENTS',
-  'CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS',
-] as const;
 
 const SECRET_NAME_PATTERN =
   /(token|secret|password|api[_-]?key|authorization|cookie|private[_-]?key|credentials?|auth)/i;
-
-/**
- * Exact secret-bearing names allowed into the Claude PARENT process memory.
- * The parent needs its provider credential to call Z.AI; the subprocess
- * scrub must keep it out of model-controlled Bash (verified by sentinel
- * tests against the pinned version). Values are never persisted by Sentry.
- */
-export const CLAUDE_ALLOWED_SECRET_ENV_NAMES: readonly string[] = ['ANTHROPIC_AUTH_TOKEN'] as const;
 
 export interface ClaudeChildEnvironmentReport {
   readonly environment: NodeJS.ProcessEnv;
@@ -91,9 +103,9 @@ function isBlockedIdeBridgeName(name: string): boolean {
   });
 }
 
-function isClaudeConfigName(name: string): boolean {
+function isClaudeConfigName(profile: ClaudeCodeAgentProfile, name: string): boolean {
   const upper = name.toUpperCase();
-  if ((EXPLICIT_CLAUDE_NAMES as readonly string[]).some((known) => known === upper)) return true;
+  if (profile.explicitConfigNames.some((known) => known === upper)) return true;
   return CLAUDE_CONFIG_PREFIXES.some((prefix) => upper.startsWith(prefix));
 }
 
@@ -153,7 +165,12 @@ const WIN32_PROFILE_NAMES: readonly string[] = [
   'HOMEPATH',
 ] as const;
 
+/**
+ * The variables the agent's Claude Code parent process receives. Secret-bearing names are allowed
+ * only when the profile lists them exactly (`allowedSecretEnvNames`); values are never persisted.
+ */
 export function buildClaudeChildEnvironment(
+  profile: ClaudeCodeAgentProfile,
   input: ClaudeChildEnvironmentInput = {},
 ): ClaudeChildEnvironmentReport {
   const source = input.source ?? process.env;
@@ -163,6 +180,7 @@ export function buildClaudeChildEnvironment(
       ? new Set<string>()
       : new Set<string>(LINUX_BLOCKED_WINDOWS_PROFILE_NAMES.map((name) => name.toUpperCase()));
   const extra = new Set((input.extraAllowedNames ?? []).map((name) => name.toUpperCase()));
+  const modelSetting = settingName(profile, 'MODEL');
   const allowed = new Map<string, string>();
   const blockedNames: string[] = [];
   const seen = new Set<string>();
@@ -209,7 +227,7 @@ export function buildClaudeChildEnvironment(
       allowed.set(name, value);
       return;
     }
-    const exactBase = (BASE_RUNTIME_NAMES as readonly string[]).some(
+    const exactBase = [...BASE_RUNTIME_NAMES, modelSetting].some(
       (allowedName) => allowedName.toUpperCase() === upper,
     );
     if (exactBase) {
@@ -220,13 +238,9 @@ export function buildClaudeChildEnvironment(
       allowed.set(name, value);
       return;
     }
-    if (isClaudeConfigName(name)) {
+    if (isClaudeConfigName(profile, name)) {
       if (isSecretName(name)) {
-        if (
-          (CLAUDE_ALLOWED_SECRET_ENV_NAMES as readonly string[]).some(
-            (n) => n.toUpperCase() === upper,
-          )
-        ) {
+        if (profile.allowedSecretEnvNames.some((n) => n.toUpperCase() === upper)) {
           allowed.set(name, value);
         } else {
           blockedNames.push(name);
@@ -254,6 +268,20 @@ export function buildClaudeChildEnvironment(
         : '/usr/local/bin:/usr/bin:/bin';
     allowed.set('PATH', fallbackPath);
   }
+  // Claude agent: one sign-in at a time, the chosen one is forwarded, the other is not.
+  const kind = profile.agent === 'claude' ? claudeCredentialKind(source) : undefined;
+  const unused =
+    kind === 'api-key'
+      ? 'CLAUDE_CODE_OAUTH_TOKEN'
+      : kind === 'oauth-token'
+        ? 'ANTHROPIC_API_KEY'
+        : '';
+  for (const name of [...allowed.keys()]) {
+    if (unused !== '' && name.toUpperCase() === unused) {
+      allowed.delete(name);
+      blockedNames.push(name);
+    }
+  }
   return {
     environment: Object.fromEntries(allowed),
     allowedNames: [...allowed.keys()].sort(),
@@ -263,7 +291,7 @@ export function buildClaudeChildEnvironment(
 
 /**
  * Safe headless-worker environment metadata: path/config facts only,
- * never secret values. Powers `qa agent doctor glm` diagnostics.
+ * never secret values. Powers `qa agent doctor` diagnostics.
  */
 export interface ClaudeHeadlessEnvironmentDiagnosis {
   readonly platform: NodeJS.Platform;

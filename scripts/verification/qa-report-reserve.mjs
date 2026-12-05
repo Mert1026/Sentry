@@ -8,7 +8,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { DeepSeekHarnessAdapter } from '../../packages/harness-deepseek/dist/index.js';
 import { OpenCodeHarnessAdapter } from '../../packages/harness-opencode/dist/index.js';
-import { ClaudeCodeHarnessAdapter } from '../../packages/harness-claude-code/dist/index.js';
+import { GlmHarnessAdapter } from '../../packages/harness-claude-code/dist/index.js';
 import { HarnessRunRequestSchema } from '../../packages/schemas/dist/index.js';
 import {
   createAgentRunId,
@@ -143,7 +143,7 @@ const adapter =
         shutdownTimeoutMs: 1000,
       })
     : provider === 'glm'
-      ? new ClaudeCodeHarnessAdapter({
+      ? new GlmHarnessAdapter({
           executable: join(tools, 'claude-code/node_modules/.bin/claude'),
           modelId: 'glm-5.3',
           environment,
